@@ -303,10 +303,11 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'DM San
   font-weight: 500;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 10 7'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%232C2416' stroke-width='2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
 }
-.hist-summary{background:var(--bg-soft);border-radius:var(--r-md);padding:12px 16px;margin-bottom:12px;display:flex;justify-content:space-around;}
-.hs-item{text-align:center;}
+.hist-summary{background:var(--bg-soft);border-radius:var(--r-md);padding:12px;margin-bottom:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+/* Tiap kolom selebar sepertiga; angka mengecil mengikuti lebar kolom supaya nominal ratusan juta tidak bertabrakan */
+.hs-item{text-align:center;min-width:0;container-type:inline-size;}
 .hs-label{font-size:12px;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;}
-.hs-val{font-size:15px;font-weight:500;margin-top:2px;}
+.hs-val{font-size:clamp(12px,3.4vw,15px);font-size:min(15px,12.5cqi);font-weight:500;margin-top:2px;white-space:nowrap;}
 .hist-filter-chip{display:inline-flex;align-items:center;border:none;background:rgba(122,98,69,.12);color:var(--accent);border-radius:999px;padding:8px 12px;font-size:12px;font-family:'DM Sans',sans-serif;cursor:pointer;margin-bottom:12px;}
 .top3-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--bg-card);margin-bottom:8px;cursor:pointer;}
 .top3-left{font-size:13px;color:var(--text);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
