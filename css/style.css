@@ -849,3 +849,21 @@ html[data-theme="dark"] .theme-opt.active{background:var(--bg-muted);box-shadow:
 .hero-inout-val{width:fit-content;border-bottom:3px double rgba(255,255,255,.4);padding-bottom:2px;}
 .trx-day-total{border-bottom:3px double var(--border2);padding-bottom:1px;}
 .dc-info span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* ---- Detail transaksi: tombol bertulisan ---- */
+.modal-icon-actions .micon-btn{height:auto;min-height:56px;flex-direction:column;gap:4px;padding:8px 4px;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:500;}
+.micon-btn span{pointer-events:none;line-height:1.2;}
+
+/* ---- Form Edit: pengingat bahwa transaksi lama yang berubah ---- */
+.modal-banner{display:flex;gap:8px;align-items:flex-start;background:var(--warn-bg);color:var(--warn);border-radius:var(--r-sm);padding:8px 12px;font-size:13px;line-height:1.4;margin:-4px 0 16px;}
+.modal-banner svg{flex:none;margin-top:2px;}
+.mbtn-new{display:block;width:100%;margin-top:8px;padding:12px;border-radius:var(--r-sm);border:1px solid var(--border2);background:transparent;color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;cursor:pointer;transition:background-color .15s;}
+.mbtn-new:active{background:var(--bg-soft);}
+.mbtn-new:disabled{opacity:.6;cursor:default;}
+
+/* ---- Toast dengan tombol Urungkan ---- */
+.toast.has-action{pointer-events:auto;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;}
+.toast.hidden{display:none;}
+.toast-undo{flex:none;background:none;border:none;border-left:1px solid rgba(245,240,232,.25);padding:8px 8px 8px 12px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;color:#E9CFA6;cursor:pointer;}
+.toast-undo:focus-visible{outline:2px solid #E9CFA6;outline-offset:2px;border-radius:4px;}
+html[data-theme="dark"] .toast-undo{color:#7A6245;border-left-color:rgba(31,25,17,.25);}

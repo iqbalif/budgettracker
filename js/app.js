@@ -1081,17 +1081,17 @@ function openTrxModal(json) {
     <div style="font-size:24px;font-weight:500;color:${isOut?'var(--out)':'var(--in)'};margin-bottom:16px;">${isOut?'−':'+'}${fmtRp(t.nominal)}</div>
     <div style="margin-bottom:16px;">${rows.map(([k,v])=>`<div class="mdetail-row"><span class="mdetail-key">${escapeHtml(k)}</span><span class="mdetail-val">${escapeHtml(v)}</span></div>`).join('')}</div>
     <div class="modal-icon-actions">
-      <button class="micon-btn edit" type="button" title="Edit" aria-label="Edit transaksi" onclick='openEditModal(${jsArg(JSON.stringify(t))})'>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+      <button class="micon-btn dup" type="button" onclick='openDuplicateModal(${jsArg(JSON.stringify(t))})'>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Duplikat</span>
       </button>
-      <button class="micon-btn dup" type="button" title="Duplikasi" aria-label="Duplikasi transaksi" onclick='openDuplicateModal(${jsArg(JSON.stringify(t))})'>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <button class="micon-btn edit" type="button" onclick='openEditModal(${jsArg(JSON.stringify(t))})'>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Edit</span>
       </button>
-      <button class="micon-btn del" type="button" title="Hapus" aria-label="Hapus transaksi" onclick='confirmDelete(${jsArg(JSON.stringify(t))})'>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+      <button class="micon-btn del" type="button" onclick='confirmDelete(${jsArg(JSON.stringify(t))})'>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg><span>Hapus</span>
       </button>
-      <button class="micon-btn close" type="button" title="Tutup" aria-label="Tutup modal" onclick="closeModal()">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      <button class="micon-btn close" type="button" onclick="closeModal()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Tutup</span>
       </button>
     </div>`;
   openModal();
@@ -1109,6 +1109,7 @@ function openEditModal(json) {
 
   document.getElementById('modal-content').innerHTML = `
     <h2 class="modal-title">Edit Transaksi</h2>
+    <div class="modal-banner"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg><span>Kamu sedang mengubah transaksi ${escapeHtml(fmtDate(t.tanggal))}, bukan membuat transaksi baru.</span></div>
     <div class="modal-field"><label>Deskripsi</label><input id="e-desc" value="${escapeHtml(t.deskripsi || '')}" /></div>
     <div class="modal-field"><label>Nominal (Rp)</label><input id="e-nominal" type="text" inputmode="numeric" value="${formatNominalInputValue(t.nominal)}" style="text-align:right" /></div>
     <div class="modal-field"><label>Tanggal</label><input id="e-tgl" type="date" value="${t.tanggal}" /></div>
@@ -1127,8 +1128,9 @@ function openEditModal(json) {
     </div>` : ''}
     <div class="modal-actions">
       <button class="mbtn sec" onclick='openTrxModal(${jsArg(JSON.stringify(t))})'>Batal</button>
-      <button class="mbtn pri" onclick='doEdit(${jsArg(JSON.stringify(t))})'>Simpan</button>
-    </div>`;
+      <button class="mbtn pri" onclick='doEdit(${jsArg(JSON.stringify(t))})'>Simpan perubahan</button>
+    </div>
+    <button class="mbtn-new" type="button" onclick='doDuplicate(${jsArg(JSON.stringify(t))}, this)'>Simpan sebagai transaksi baru</button>`;
   attachNominalFormatter('e-nominal');
   openModal();
 }
@@ -1162,7 +1164,7 @@ function openDuplicateModal(json) {
     </div>` : ''}
     <div class="modal-actions">
       <button class="mbtn sec" onclick='openTrxModal(${jsArg(JSON.stringify(t))})'>Batal</button>
-      <button class="mbtn pri" onclick='doDuplicate(${jsArg(JSON.stringify(t))})'>Simpan Baru</button>
+      <button class="mbtn pri" onclick='doDuplicate(${jsArg(JSON.stringify(t))})'>Simpan sebagai baru</button>
     </div>`;
   attachNominalFormatter('e-nominal');
   openModal();
@@ -1191,20 +1193,21 @@ async function doEdit(json) {
 
   // Indikator Loading Nyala
   const btn = document.querySelector('.modal-actions .mbtn.pri');
+  const btnText = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
 
   try {
     await Sheets.updateTransaction(updated);
     closeModal(); // Modal baru ditutup SETELAH berhasil simpan
-    showToast('Transaksi diperbarui');
+    showToast('Transaksi diperbarui', { undo: () => Sheets.updateTransaction(orig) });
     await refreshData();
   } catch(e) { 
     showToast('Gagal update: ' + e.message); 
-    if (btn) { btn.disabled = false; btn.textContent = 'Simpan'; }
+    if (btn) { btn.disabled = false; btn.textContent = btnText; }
   }
 }
 
-async function doDuplicate(json) {
+async function doDuplicate(json, btnEl) {
   const orig = JSON.parse(json);
   const isOut = orig.type === 'out';
   const duplicated = {
@@ -1223,17 +1226,18 @@ async function doDuplicate(json) {
   if (!duplicated.tanggal) { showToast('Isi tanggal dulu'); return; }
 
   // Indikator Loading Nyala
-  const btn = document.querySelector('.modal-actions .mbtn.pri');
+  const btn = btnEl || document.querySelector('.modal-actions .mbtn.pri');
+  const btnText = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
 
   try {
-    await Sheets.addTransaction(duplicated);
+    const newId = await Sheets.addTransaction(duplicated);
     closeModal(); // Modal baru ditutup SETELAH berhasil simpan
-    showToast('Transaksi diduplikasi');
+    showToast(btnEl ? 'Tersimpan sebagai transaksi baru' : 'Transaksi diduplikasi', { undo: undoAdd(newId, duplicated.type) });
     await refreshData();
   } catch (e) {
     showToast('Gagal duplikasi: ' + e.message);
-    if (btn) { btn.disabled = false; btn.textContent = 'Simpan Baru'; }
+    if (btn) { btn.disabled = false; btn.textContent = btnText; }
   }
 }
 
@@ -1254,7 +1258,8 @@ async function doDelete(json) {
   closeModal();
   try {
     await Sheets.deleteTransaction(t);
-    showToast('Transaksi dihapus');
+    // Urungkan: tambahkan kembali dengan ID yang sama (barisnya bisa pindah ke baris kosong lain)
+    showToast('Transaksi dihapus', { undo: () => Sheets.addTransaction(t) });
     await refreshData();
   } catch(e) { showToast('Gagal hapus: ' + e.message); }
 }
@@ -1378,11 +1383,11 @@ async function saveAI() {
   if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
 
   try {
-    await Sheets.addTransaction(finalTrx);
+    const newId = await Sheets.addTransaction(finalTrx);
     pendingTrx = null;
     document.getElementById('ai-text').value = '';
     document.getElementById('ai-result').classList.add('hidden');
-    showToast('Transaksi tersimpan');
+    showToast('Transaksi tersimpan', { undo: undoAdd(newId, finalTrx.type) });
     await refreshData();
   } catch(e) { 
     showToast('Gagal simpan: ' + e.message); 
@@ -1487,8 +1492,8 @@ async function saveManual() {
   if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
 
   try {
-    await Sheets.addTransaction(trx);
-    showToast('Tersimpan');
+    const newId = await Sheets.addTransaction(trx);
+    showToast('Tersimpan', { undo: undoAdd(newId, trx.type) });
     document.getElementById('m-desc').value   = '';
     document.getElementById('m-nominal').value = '';
     document.getElementById('m-tgl').value    = todayISO();
@@ -1559,13 +1564,52 @@ function openModal()  { document.getElementById('modal-overlay').classList.remov
 function closeModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
 
 // ---- TOAST ----
+// opts.undo: fungsi async yang membatalkan perubahan terakhir. Hanya satu perubahan
+// terakhir yang bisa diurungkan, dan hanya selama pesannya tampil (8 detik).
+// Tidak ada riwayat yang disimpan: begitu pesan hilang, data lamanya ikut hilang.
 let _tt;
-function showToast(msg) {
+let _undoFn = null;
+const UNDO_MS = 8000;
+
+function showToast(msg, opts = {}) {
   const el = document.getElementById('toast');
-  el.textContent = msg;
+  _undoFn = typeof opts.undo === 'function' ? opts.undo : null;
+  el.textContent = '';
+  const text = document.createElement('span');
+  text.textContent = msg;
+  el.appendChild(text);
+  if (_undoFn) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-undo';
+    btn.textContent = 'Urungkan';
+    btn.addEventListener('click', runUndo);
+    el.appendChild(btn);
+  }
+  el.classList.toggle('has-action', !!_undoFn);
   el.classList.remove('hidden');
   clearTimeout(_tt);
-  _tt = setTimeout(() => el.classList.add('hidden'), 2800);
+  _tt = setTimeout(() => { el.classList.add('hidden'); _undoFn = null; }, _undoFn ? UNDO_MS : 2800);
+}
+
+async function runUndo() {
+  const fn = _undoFn;
+  if (!fn) return;
+  _undoFn = null;
+  showToast('Mengurungkan...');
+  try {
+    await fn();
+    showToast('Perubahan diurungkan');
+    await refreshData();
+  } catch (e) {
+    showToast('Gagal mengurungkan: ' + e.message);
+  }
+}
+
+// Urungkan transaksi yang baru ditambahkan: hapus lagi lewat ID-nya
+function undoAdd(id, type) {
+  if (!id) return null;
+  return () => Sheets.deleteTransaction({ id_transaksi: id, type });
 }
 
 // ============================================

@@ -127,8 +127,8 @@ const Sheets = (() => {
   }
 
   async function addTransaction(trx) {
-    // Memastikan id_transaksi didapat dari config.js (genID)
-    const id = (typeof genID === 'function') ? genID() : "TRX-" + new Date().getTime().toString().slice(-6); 
+    // Transaksi baru dapat ID baru; ID lama hanya dipakai saat mengembalikan transaksi yang dihapus (Urungkan)
+    const id = trx.id_transaksi || ((typeof genID === 'function') ? genID() : "TRX-" + new Date().getTime().toString().slice(-6));
     const tglFmt = formatTanggalIndonesia(trx.tanggal);
     const ym = makeYearMon(trx.tanggal);
     const isOut = trx.type === 'out';
