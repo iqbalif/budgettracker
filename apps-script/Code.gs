@@ -405,3 +405,37 @@ function segarkanDropdownKategori_(sheet, namaSumber, kategori) {
   }
   if (berubah) sel.setDataValidations(aturan);
 }
+
+// ============================================
+// MENU "Budget Tracker" DI SPREADSHEET
+// Muncul otomatis setiap spreadsheet dibuka (tidak perlu deploy ulang).
+// Pakai setelah menambah atau mengganti sub kategori LANGSUNG di sheet Kategori Out / In.
+// ============================================
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('Budget Tracker')
+    .addItem('Segarkan dropdown sub', 'segarkanDropdownSubSemua')
+    .addToUi();
+}
+
+// Menyalin ulang daftar sub terbaru ke dropdown Sub Kategori di semua baris transaksi.
+// Berbeda dari terapkanDropdownSubSemua: isi sel TIDAK diubah, jadi sub lama yang
+// namanya sudah tidak ada di daftar tetap utuh (hanya ditandai merah oleh spreadsheet).
+function segarkanDropdownSubSemua() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var jumlah = 0;
+  Object.keys(SUMBER_KATEGORI).forEach(function (nama) {
+    var sheet = ss.getSheetByName(nama);
+    if (!sheet) return;
+    var n = sheet.getLastRow() - 1;
+    if (n < 1) return;
+    var subPer = daftarSubPerKategori_(ss, SUMBER_KATEGORI[nama]);
+    if (!subPer) return;
+    var kat = sheet.getRange(2, KOLOM_KATEGORI, n, 1).getValues();
+    var aturan = kat.map(function (r) { return [aturanSub_(subPer[String(r[0]).trim()])]; });
+    sheet.getRange(2, KOLOM_SUB, n, 1).setDataValidations(aturan);
+    jumlah += n;
+  });
+  ss.toast('Dropdown sub di ' + jumlah + ' baris sudah diperbarui. Isi sel tidak diubah.', 'Budget Tracker', 5);
+}
