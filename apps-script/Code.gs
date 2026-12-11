@@ -225,16 +225,10 @@ function onEdit(e) {
   aturDropdownSub_(sheet, sumber, awal, akhir - awal + 1);
 }
 
-// Jalankan SEKALI dari editor (pilih fungsi ini → Run) untuk menerapkan
-// dropdown tersaring ke semua baris transaksi yang sudah ada.
-function terapkanDropdownSubSemua() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  Object.keys(SUMBER_KATEGORI).forEach(function (nama) {
-    var sheet = ss.getSheetByName(nama);
-    if (!sheet || sheet.getLastRow() < 2) return;
-    aturDropdownSub_(sheet, SUMBER_KATEGORI[nama], 2, sheet.getLastRow() - 1);
-  });
-}
+// Untuk menerapkan dropdown tersaring ke semua baris yang sudah ada, pakai menu
+// "Budget Tracker → Segarkan dropdown sub" (fungsi segarkanDropdownSubSemua di bawah).
+// Fungsi lama terapkanDropdownSubSemua dihapus karena ikut mengosongkan sub transaksi lama
+// yang namanya tidak ada di daftar kategorinya.
 
 function aturDropdownSub_(sheet, namaSumber, barisAwal, jumlah) {
   var sumber = sheet.getParent().getSheetByName(namaSumber);
@@ -420,8 +414,8 @@ function onOpen() {
 }
 
 // Menyalin ulang daftar sub terbaru ke dropdown Sub Kategori di semua baris transaksi.
-// Berbeda dari terapkanDropdownSubSemua: isi sel TIDAK diubah, jadi sub lama yang
-// namanya sudah tidak ada di daftar tetap utuh (hanya ditandai merah oleh spreadsheet).
+// Isi sel TIDAK diubah, jadi sub lama yang namanya sudah tidak ada di daftar
+// tetap utuh (hanya ditandai merah oleh spreadsheet).
 function segarkanDropdownSubSemua() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var jumlah = 0;
