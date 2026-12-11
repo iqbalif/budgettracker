@@ -136,7 +136,7 @@ const Sheets = (() => {
     const values = isOut
       ? [id, tglFmt, ym, trx.kategori, trx.sub_kategori, trx.deskripsi, trx.nominal, trx.urgensi || '', trx.utilitas || '']
       : [id, tglFmt, ym, trx.kategori, trx.sub_kategori, trx.deskripsi, trx.nominal];
-    await scriptPost({ action: 'append', sheet, values }); return id;
+    await scriptPost({ action: 'append', sheet, catSheet: catSheetFor(trx.type), values }); return id;
   }
 
   async function updateTransaction(trx) {
@@ -147,7 +147,7 @@ const Sheets = (() => {
     const values = isOut
       ? [trx.id_transaksi, tglFmt, ym, trx.kategori, trx.sub_kategori, trx.deskripsi, trx.nominal, trx.urgensi || '', trx.utilitas || '']
       : [trx.id_transaksi, tglFmt, ym, trx.kategori, trx.sub_kategori, trx.deskripsi, trx.nominal];
-    await scriptPost({ action: 'update', sheet, row: trx._row, id: trx.id_transaksi || '', values });
+    await scriptPost({ action: 'update', sheet, catSheet: catSheetFor(trx.type), row: trx._row, id: trx.id_transaksi || '', values });
   }
 
   async function deleteTransaction(trx) {
@@ -156,6 +156,16 @@ const Sheets = (() => {
   }
 
   // ---- FUNGSI TARIK KATEGORI OTOMATIS ----
+  // Sheet daftar kategori untuk tipe transaksi
+  function catSheetFor(type) { return type === 'out' ? 'Kategori Out' : 'Kategori In'; }
+
+  // Tambah kategori baru (isNew = true, beserta sub pertamanya) atau sub baru di kategori yang ada.
+  // Apps Script menyisipkan barisnya di dalam daftar agar dropdown di spreadsheet ikut melebar.
+  async function addCategory({ type, kategori, sub, isNew }) {
+    const trxSheet = type === 'out' ? getCfg(CFG.SHEET_OUT, DEF_SHEET_OUT) : getCfg(CFG.SHEET_IN, DEF_SHEET_IN);
+    return scriptPost({ action: 'add_category', sheet: catSheetFor(type), trxSheet, kategori, sub, isNew: !!isNew });
+  }
+
   async function fetchCategories() {
     const [rowsIn, rowsOut] = await Promise.all([
       gGet('Kategori In!A2:B'),
@@ -180,5 +190,5 @@ const Sheets = (() => {
     };
   }
 
-  return { fetchAll, addTransaction, updateTransaction, deleteTransaction, fetchCategories, post: scriptPost };
+  return { fetchAll, addTransaction, updateTransaction, deleteTransaction, fetchCategories, addCategory, post: scriptPost };
 })();

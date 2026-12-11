@@ -59,11 +59,13 @@ function handleWebAppRequest(data) {
       // Cari baris kosong pertama pada kolom B (Tanggal), tulis di sana
       var firstEmptyRow = findFirstEmptyRowByColumn(sheet, 2);
       sheet.getRange(firstEmptyRow, 1, 1, data.values.length).setValues([data.values]);
+      segarkanDropdownBarisAman_(sheet, data.catSheet, [firstEmptyRow]);
       return jsonOut({ ok: true, row: firstEmptyRow });
 
     } else if (data.action === "update") {
       var rowU = resolveRow(sheet, data);
       sheet.getRange(rowU, 1, 1, data.values.length).setValues([data.values]);
+      segarkanDropdownBarisAman_(sheet, data.catSheet, [rowU]);
       return jsonOut({ ok: true, row: rowU });
 
     } else if (data.action === "delete") {
@@ -71,6 +73,19 @@ function handleWebAppRequest(data) {
       var rowD = resolveRow(sheet, data);
       sheet.getRange(rowD, 1, 1, sheet.getLastColumn()).clearContent();
       return jsonOut({ ok: true, row: rowD });
+
+    } else if (data.action === "add_category") {
+      // Tambah kategori baru (dengan sub pertamanya) atau sub baru di kategori yang ada.
+      // "sheet" = sheet kategori (Kategori Out / Kategori In), "trxSheet" = sheet transaksinya.
+      var hasil = tambahKategori_(sheet, data);
+      try {
+        var trxSheet = data.trxSheet ? ss.getSheetByName(data.trxSheet) : null;
+        if (trxSheet) segarkanDropdownKategori_(trxSheet, sheet.getName(), hasil.kategori);
+      } catch (errDrop) {
+        hasil.warning = "Kategori tersimpan, tapi dropdown di sheet transaksi belum diperbarui: " + errDrop.message;
+      }
+      hasil.ok = true;
+      return jsonOut(hasil);
 
     } else if (data.action === "upsert") {
       // Budgeting & Pengingat: simpan SATU baris berdasarkan ID (kolom A).
@@ -184,4 +199,209 @@ function doGet(e) {
 
   return ContentService.createTextOutput("Budget Tracker Backend is Active.")
     .setMimeType(ContentService.MimeType.TEXT);
+}
+
+// ============================================
+// DROPDOWN SUB KATEGORI MENGIKUTI KATEGORI
+// Berjalan otomatis setiap kali kolom Kategori (D) diubah langsung di spreadsheet.
+// Daftar sub dibaca dari sheet Kategori Out / Kategori In, jadi tidak perlu named range.
+// Tidak perlu deploy ulang: onEdit dipanggil oleh spreadsheet, bukan oleh aplikasi.
+// ============================================
+
+var SUMBER_KATEGORI = { "Pengeluaran": "Kategori Out", "Pemasukan": "Kategori In" };
+var KOLOM_KATEGORI = 4; // D
+var KOLOM_SUB = 5;      // E
+
+function onEdit(e) {
+  var sheet = e.range.getSheet();
+  var sumber = SUMBER_KATEGORI[sheet.getName()];
+  if (!sumber) return;
+  // Hanya jalan kalau yang diedit mencakup kolom D
+  if (e.range.getColumn() > KOLOM_KATEGORI || e.range.getLastColumn() < KOLOM_KATEGORI) return;
+
+  var awal = Math.max(e.range.getRow(), 2);
+  var akhir = e.range.getLastRow();
+  if (akhir < awal) return;
+  aturDropdownSub_(sheet, sumber, awal, akhir - awal + 1);
+}
+
+// Jalankan SEKALI dari editor (pilih fungsi ini → Run) untuk menerapkan
+// dropdown tersaring ke semua baris transaksi yang sudah ada.
+function terapkanDropdownSubSemua() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(SUMBER_KATEGORI).forEach(function (nama) {
+    var sheet = ss.getSheetByName(nama);
+    if (!sheet || sheet.getLastRow() < 2) return;
+    aturDropdownSub_(sheet, SUMBER_KATEGORI[nama], 2, sheet.getLastRow() - 1);
+  });
+}
+
+function aturDropdownSub_(sheet, namaSumber, barisAwal, jumlah) {
+  var sumber = sheet.getParent().getSheetByName(namaSumber);
+  var data = sumber.getRange(2, 1, Math.max(sumber.getLastRow() - 1, 1), 2).getValues();
+
+  // Kelompokkan sub per kategori
+  var subPer = {};
+  data.forEach(function (r) {
+    var kat = String(r[0]).trim(), sub = String(r[1]).trim();
+    if (!kat || !sub) return;
+    (subPer[kat] = subPer[kat] || []).push(sub);
+  });
+
+  var kategori = sheet.getRange(barisAwal, KOLOM_KATEGORI, jumlah, 1).getValues();
+  var selSub = sheet.getRange(barisAwal, KOLOM_SUB, jumlah, 1);
+  var nilaiSub = selSub.getValues();
+  var aturan = [];
+
+  for (var i = 0; i < jumlah; i++) {
+    var subs = subPer[String(kategori[i][0]).trim()];
+    if (!subs) { aturan.push([null]); continue; } // kategori kosong / tidak dikenal: tanpa dropdown
+    aturan.push([SpreadsheetApp.newDataValidation().requireValueInList(subs, true).setAllowInvalid(false).build()]);
+    // Kosongkan sub lama kalau bukan milik kategori yang baru dipilih
+    if (nilaiSub[i][0] !== "" && subs.indexOf(String(nilaiSub[i][0]).trim()) === -1) nilaiSub[i][0] = "";
+  }
+
+  selSub.setDataValidations(aturan);
+  selSub.setValues(nilaiSub);
+}
+
+// ============================================
+// TAMBAH KATEGORI DARI APLIKASI
+// Baris baru selalu disisipkan DI DALAM daftar (tidak di bawahnya), supaya
+// dropdown yang membaca 'Kategori Out'!A2:A96 dan sejenisnya ikut melebar.
+// ============================================
+
+function tambahKategori_(sheet, data) {
+  var kategori = String(data.kategori || "").trim();
+  var sub = String(data.sub || "").trim();
+  if (!kategori || !sub) throw new Error("Nama kategori dan sub kategori harus diisi");
+  if (kategori.length > 60 || sub.length > 60) throw new Error("Nama terlalu panjang (maksimal 60 huruf)");
+
+  var akhirDaftar = barisTerakhirKolomA_(sheet);
+  if (akhirDaftar < 2) throw new Error("Daftar kategori di sheet " + sheet.getName() + " masih kosong");
+  var isi = sheet.getRange(2, 1, akhirDaftar - 1, 2).getValues();
+
+  // Kelompok kategori berurutan: { nama, awal, akhir, subs }
+  var kelompok = [];
+  isi.forEach(function (r, i) {
+    var k = String(r[0]).trim();
+    if (!k) return;
+    var last = kelompok[kelompok.length - 1];
+    if (last && last.nama === k) { last.akhir = i + 2; last.subs.push(String(r[1]).trim()); }
+    else kelompok.push({ nama: k, awal: i + 2, akhir: i + 2, subs: [String(r[1]).trim()] });
+  });
+
+  var kecil = function (s) { return s.toLowerCase(); };
+  var ada = kelompok.filter(function (x) { return kecil(x.nama) === kecil(kategori); });
+  var setelah;
+
+  if (data.isNew) {
+    if (ada.length) throw new Error("Kategori \"" + ada[0].nama + "\" sudah ada");
+    // Kategori baru masuk tepat sebelum kelompok terakhir (mis. Lain-lain tetap paling bawah)
+    var terakhir = kelompok[kelompok.length - 1];
+    setelah = (kelompok.length > 1 && terakhir.awal > 2) ? terakhir.awal - 1 : akhirDaftar;
+  } else {
+    if (!ada.length) throw new Error("Kategori \"" + kategori + "\" tidak ditemukan. Muat ulang data.");
+    var g = ada[ada.length - 1];
+    kategori = g.nama;
+    var semuaSub = [];
+    ada.forEach(function (x) { semuaSub = semuaSub.concat(x.subs); });
+    if (semuaSub.some(function (s) { return kecil(s) === kecil(sub); })) throw new Error("Sub kategori \"" + sub + "\" sudah ada di " + kategori);
+    // Sub baru masuk tepat di bawah sub terakhir kelompoknya
+    setelah = g.akhir;
+  }
+
+  var baris = sisipkanDiDalamDaftar_(sheet, setelah, akhirDaftar, [kategori, sub]);
+  return { kategori: kategori, sub: sub, row: baris };
+}
+
+// Sisipkan satu baris berisi nilai [A, B] tepat setelah baris "setelah".
+// Kalau "setelah" adalah baris terakhir daftar, baris disisipkan SEBELUM-nya lalu isinya
+// ditukar, supaya baris baru tetap di dalam rentang yang dibaca dropdown.
+function sisipkanDiDalamDaftar_(sheet, setelah, akhirDaftar, nilai) {
+  var baris;
+  if (setelah < akhirDaftar) {
+    sheet.insertRowAfter(setelah);
+    baris = setelah + 1;
+    sheet.getRange(baris, 1, 1, 2).setValues([nilai]);
+    salinRumusKolomC_(sheet, baris, baris + 1);
+  } else {
+    sheet.insertRowBefore(akhirDaftar);
+    var lama = sheet.getRange(akhirDaftar + 1, 1, 1, 2).getValues();
+    sheet.getRange(akhirDaftar, 1, 1, 2).setValues(lama);
+    baris = akhirDaftar + 1;
+    sheet.getRange(baris, 1, 1, 2).setValues([nilai]);
+    salinRumusKolomC_(sheet, akhirDaftar, baris);
+  }
+  return baris;
+}
+
+// Kolom C ("Nama Range Excel") berisi rumus per baris: salin ke baris baru dari tetangganya
+function salinRumusKolomC_(sheet, tujuan, contoh) {
+  var rumus = sheet.getRange(contoh, 3).getFormulaR1C1();
+  if (rumus) sheet.getRange(tujuan, 3).setFormulaR1C1(rumus);
+}
+
+function barisTerakhirKolomA_(sheet) {
+  var n = sheet.getLastRow();
+  if (n < 2) return n;
+  var a = sheet.getRange(1, 1, n, 1).getValues();
+  for (var i = n - 1; i >= 1; i--) { if (String(a[i][0]).trim() !== "") return i + 1; }
+  return 1;
+}
+
+// ============================================
+// DROPDOWN SUB TERSARING UNTUK PERUBAHAN DARI APLIKASI
+// onEdit hanya berjalan saat sheet diketik langsung. Fungsi di bawah dipanggil
+// setiap kali aplikasi menulis, dan HANYA mengganti aturan dropdown: nilai sel tidak diubah.
+// ============================================
+
+function daftarSubPerKategori_(ss, namaSumber) {
+  var sumber = ss.getSheetByName(namaSumber);
+  if (!sumber) return null;
+  var n = Math.max(sumber.getLastRow() - 1, 1);
+  var subPer = {};
+  sumber.getRange(2, 1, n, 2).getValues().forEach(function (r) {
+    var kat = String(r[0]).trim(), sub = String(r[1]).trim();
+    if (!kat || !sub) return;
+    (subPer[kat] = subPer[kat] || []).push(sub);
+  });
+  return subPer;
+}
+
+function aturanSub_(subs) {
+  return subs ? SpreadsheetApp.newDataValidation().requireValueInList(subs, true).setAllowInvalid(false).build() : null;
+}
+
+// Baris tertentu (mis. baris yang baru ditulis aplikasi)
+function segarkanDropdownBaris_(sheet, namaSumber, rows) {
+  var subPer = daftarSubPerKategori_(sheet.getParent(), namaSumber);
+  if (!subPer) return;
+  rows.forEach(function (r) {
+    var kat = String(sheet.getRange(r, KOLOM_KATEGORI).getValue()).trim();
+    sheet.getRange(r, KOLOM_SUB).setDataValidation(aturanSub_(subPer[kat]));
+  });
+}
+
+// Versi aman: kegagalan dropdown tidak boleh menggagalkan penyimpanan transaksi
+function segarkanDropdownBarisAman_(sheet, namaSumber, rows) {
+  if (!namaSumber) return;
+  try { segarkanDropdownBaris_(sheet, namaSumber, rows); } catch (err) { console.warn("Dropdown sub gagal diperbarui: " + err.message); }
+}
+
+// Semua baris yang kategorinya = kategori (setelah sub baru ditambahkan)
+function segarkanDropdownKategori_(sheet, namaSumber, kategori) {
+  var n = sheet.getLastRow() - 1;
+  if (n < 1) return;
+  var subPer = daftarSubPerKategori_(sheet.getParent(), namaSumber);
+  if (!subPer) return;
+  var aturanBaru = aturanSub_(subPer[kategori]);
+  var kat = sheet.getRange(2, KOLOM_KATEGORI, n, 1).getValues();
+  var sel = sheet.getRange(2, KOLOM_SUB, n, 1);
+  var aturan = sel.getDataValidations();
+  var berubah = false;
+  for (var i = 0; i < n; i++) {
+    if (String(kat[i][0]).trim() === kategori) { aturan[i][0] = aturanBaru; berubah = true; }
+  }
+  if (berubah) sel.setDataValidations(aturan);
 }

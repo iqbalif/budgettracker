@@ -504,6 +504,15 @@
           </div>
 
           <div class="cfg-section">
+            <p class="cfg-label">Kategori</p>
+            <div class="cfg-card">
+              <div class="cfg-row"><span>Pengeluaran</span><small id="cat-count-out">Belum dimuat</small></div>
+              <div class="cfg-row"><span>Pemasukan</span><small id="cat-count-in">Belum dimuat</small></div>
+              <button type="button" class="cfg-action" onclick="openCategoryDialog({ mode: 'any', type: 'out' })">+ Tambah kategori atau sub</button>
+            </div>
+          </div>
+
+          <div class="cfg-section">
             <p class="cfg-label">Google Sheets</p>
             <div class="cfg-card">
               <div class="cfg-field"><label>Spreadsheet ID</label><input id="cfg-sheet-id" type="text" placeholder="Ambil dari URL Google Sheets kamu" /></div>
@@ -569,6 +578,11 @@
   <div id="modal-overlay" class="modal-overlay hidden" onclick="closeModal()">
     <div class="modal" onclick="event.stopPropagation()">
       <div id="modal-content"></div>
+    </div>
+  </div>
+  <div id="cat-overlay" class="modal-overlay cat-overlay hidden" onclick="closeCategoryDialog()">
+    <div class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+      <div id="cat-dialog"></div>
     </div>
   </div>
   <div id="toast" class="toast hidden"></div>

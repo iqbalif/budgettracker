@@ -867,3 +867,14 @@ html[data-theme="dark"] .theme-opt.active{background:var(--bg-muted);box-shadow:
 .toast-undo{flex:none;background:none;border:none;border-left:1px solid rgba(245,240,232,.25);padding:8px 8px 8px 12px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;color:#E9CFA6;cursor:pointer;}
 .toast-undo:focus-visible{outline:2px solid #E9CFA6;outline-offset:2px;border-radius:4px;}
 html[data-theme="dark"] .toast-undo{color:#7A6245;border-left-color:rgba(31,25,17,.25);}
+
+/* ---- Tambah kategori & sub kategori ---- */
+.cat-overlay{z-index:600;}
+.cd-sub{font-size:13px;color:var(--text-2);margin:0 0 16px;}
+.cd-help{font-size:12px;color:var(--text-3);margin:-4px 0 0;}
+.cd-err{font-size:13px;color:var(--out);background:var(--out-bg);border-radius:var(--r-sm);padding:8px 12px;margin:8px 0 0;}
+.cd-err.hidden{display:none;}
+.cfg-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);font-size:14px;}
+.cfg-row small{font-size:12px;color:var(--text-3);white-space:nowrap;font-variant-numeric:tabular-nums;}
+.cfg-action{display:block;width:100%;text-align:left;padding:12px 16px;border:none;background:none;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;color:var(--accent);cursor:pointer;transition:background-color .15s;}
+.cfg-action:active{background:var(--bg-soft);}

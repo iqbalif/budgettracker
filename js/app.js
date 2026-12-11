@@ -85,6 +85,7 @@ async function refreshDataBackground() {
     // Timpa variabel kategori lokal dengan data terbaru dari spreadsheet
     CATS_IN = cats.in;
     CATS_OUT = cats.out;
+    renderCategorySummary();
     allTrx = trx;
     
     // Simpan ke local storage
@@ -1114,10 +1115,10 @@ function openEditModal(json) {
     <div class="modal-field"><label>Nominal (Rp)</label><input id="e-nominal" type="text" inputmode="numeric" value="${formatNominalInputValue(t.nominal)}" style="text-align:right" /></div>
     <div class="modal-field"><label>Tanggal</label><input id="e-tgl" type="date" value="${t.tanggal}" /></div>
     <div class="modal-field"><label>Kategori</label>
-      <select id="e-kat" onchange="editUpdateSub(${isOut})">${catKeys.map(c=>`<option value="${escapeHtml(c)}" ${activeKat===c?'selected':''}>${escapeHtml(c)}</option>`).join('')}</select>
+      <select id="e-kat" data-prev="${escapeHtml(activeKat)}" onchange="editUpdateSub(${isOut})">${catOptionsHtml(isOut ? 'out' : 'in', activeKat)}</select>
     </div>
     <div class="modal-field"><label>Sub Kategori</label>
-      <select id="e-sub">${subs.map(s=>`<option value="${escapeHtml(s)}" ${activeSub===s?'selected':''}>${escapeHtml(s)}</option>`).join('')}</select>
+      <select id="e-sub" data-prev="${escapeHtml(activeSub)}" onchange="handleSubSelect('e-kat', 'e-sub', '${isOut ? 'out' : 'in'}')">${subOptionsHtml(isOut ? 'out' : 'in', activeKat, activeSub)}</select>
     </div>
     ${isOut ? `
     <div class="modal-field"><label>Urgensi</label>
@@ -1150,10 +1151,10 @@ function openDuplicateModal(json) {
     <div class="modal-field"><label>Nominal (Rp)</label><input id="e-nominal" type="text" inputmode="numeric" value="${formatNominalInputValue(t.nominal)}" style="text-align:right" /></div>
     <div class="modal-field"><label>Tanggal</label><input id="e-tgl" type="date" value="${todayISO()}" /></div>
     <div class="modal-field"><label>Kategori</label>
-      <select id="e-kat" onchange="editUpdateSub(${isOut})">${catKeys.map(c=>`<option value="${escapeHtml(c)}" ${activeKat===c?'selected':''}>${escapeHtml(c)}</option>`).join('')}</select>
+      <select id="e-kat" data-prev="${escapeHtml(activeKat)}" onchange="editUpdateSub(${isOut})">${catOptionsHtml(isOut ? 'out' : 'in', activeKat)}</select>
     </div>
     <div class="modal-field"><label>Sub Kategori</label>
-      <select id="e-sub">${subs.map(s=>`<option value="${escapeHtml(s)}" ${activeSub===s?'selected':''}>${escapeHtml(s)}</option>`).join('')}</select>
+      <select id="e-sub" data-prev="${escapeHtml(activeSub)}" onchange="handleSubSelect('e-kat', 'e-sub', '${isOut ? 'out' : 'in'}')">${subOptionsHtml(isOut ? 'out' : 'in', activeKat, activeSub)}</select>
     </div>
     ${isOut ? `
     <div class="modal-field"><label>Urgensi</label>
@@ -1171,9 +1172,7 @@ function openDuplicateModal(json) {
 }
 
 function editUpdateSub(isOut) {
-  const kat  = document.getElementById('e-kat').value;
-  const cats = isOut ? CATS_OUT : CATS_IN;
-  document.getElementById('e-sub').innerHTML = (cats[kat]||[]).map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  handleCatSelect('e-kat', 'e-sub', isOut ? 'out' : 'in');
 }
 
 async function doEdit(json) {
@@ -1309,8 +1308,8 @@ function showAIResult(t, el) {
   const activeKat = catKeys.includes(t.kategori) ? t.kategori : (catKeys[0] || '');
   const subs = cats[activeKat] || [];
   const activeSub = subs.includes(t.sub_kategori) ? t.sub_kategori : (subs[0] || '');
-  const catOpts = catKeys.map(c=>`<option value="${escapeHtml(c)}" ${activeKat===c?'selected':''}>${escapeHtml(c)}</option>`).join('');
-  const subOpts = subs.map(s=>`<option value="${escapeHtml(s)}" ${activeSub===s?'selected':''}>${escapeHtml(s)}</option>`).join('');
+  const catOpts = catOptionsHtml(isOut ? 'out' : 'in', activeKat);
+  const subOpts = subOptionsHtml(isOut ? 'out' : 'in', activeKat, activeSub);
 
   el.innerHTML = `
     <div class="rp-head">
@@ -1329,10 +1328,10 @@ function showAIResult(t, el) {
         <input class="rp-edit-input" id="pre-tgl" type="date" value="${t.tanggal}" style="width:auto;font-size:13px" />
       </div>
       <div class="rp-row"><span class="rp-key">Kategori</span>
-        <select class="rp-edit-sel" id="pre-kat" onchange="previewUpdateSub(${isOut})">${catOpts}</select>
+        <select class="rp-edit-sel" id="pre-kat" data-prev="${escapeHtml(activeKat)}" onchange="previewUpdateSub(${isOut})">${catOpts}</select>
       </div>
       <div class="rp-row"><span class="rp-key">Sub Kategori</span>
-        <select class="rp-edit-sel" id="pre-sub">${subOpts}</select>
+        <select class="rp-edit-sel" id="pre-sub" data-prev="${escapeHtml(activeSub)}" onchange="handleSubSelect('pre-kat', 'pre-sub', '${isOut ? 'out' : 'in'}')">${subOpts}</select>
       </div>
       ${isOut ? `
       <div class="rp-row"><span class="rp-key">Urgensi</span>
@@ -1357,9 +1356,7 @@ function showAIResult(t, el) {
 }
 
 function previewUpdateSub(isOut) {
-  const cats = isOut ? CATS_OUT : CATS_IN;
-  const kat  = document.getElementById('pre-kat').value;
-  document.getElementById('pre-sub').innerHTML = (cats[kat]||[]).map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  handleCatSelect('pre-kat', 'pre-sub', isOut ? 'out' : 'in');
 }
 
 async function saveAI() {
@@ -1421,7 +1418,7 @@ function buildManualForm() {
       <div class="mf-field"><label>Nominal (Rp)</label><input id="m-nominal" type="text" inputmode="numeric" placeholder="50.000" style="text-align:right" /></div>
       <div class="mf-field"><label>Tanggal</label><input id="m-tgl" type="date" value="${todayISO()}" /></div>
       <div class="mf-field"><label>Kategori</label><select id="m-kat" onchange="updateManualKat()"></select></div>
-      <div class="mf-field"><label>Sub Kategori</label><select id="m-sub"></select></div>
+      <div class="mf-field"><label>Sub Kategori</label><select id="m-sub" onchange="handleSubSelect('m-kat', 'm-sub', manualType)"></select></div>
       <div id="m-out-extras">
         <div class="mf-field"><label>Urgensi</label>
           <select id="m-urg"><option>Kebutuhan</option><option>Keinginan</option></select>
@@ -1447,27 +1444,28 @@ function updateManualKat() {
   const katEl = document.getElementById('m-kat');
   const subEl = document.getElementById('m-sub');
   if (!katEl || !subEl) return;
+  const type = manualType;
 
-  const cats = manualType === 'out' ? CATS_OUT : CATS_IN;
-  const catKeys = Object.keys(cats);
+  // Pilihan "+ Kategori baru…": kembalikan pilihan lama lalu buka jendela tambah
+  if (katEl.value === NEW_OPT) {
+    katEl.value = katEl.dataset.prev || (katEl.options[0] ? katEl.options[0].value : '');
+    openCategoryDialog({ mode: 'cat', type, onDone: (kat, sub) => fillCatSelects('m-kat', 'm-sub', type, kat, sub) });
+    return;
+  }
+
+  const catKeys = Object.keys(catsFor(type));
   const prevKat = katEl.value;
-
   if (!catKeys.length) {
     katEl.innerHTML = '';
     subEl.innerHTML = '';
     return;
   }
 
-  katEl.innerHTML = catKeys.map(c => `<option value="${escapeHtml(c)}" ${prevKat === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
   const activeKat = catKeys.includes(prevKat) ? prevKat : catKeys[0];
-  katEl.value = activeKat;
-
   const prevSub = subEl.value;
-  const subs = cats[activeKat] || [];
-  subEl.innerHTML = subs.map(s => `<option value="${escapeHtml(s)}" ${prevSub === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('');
-  if (subs.length) {
-    subEl.value = subs.includes(prevSub) ? prevSub : subs[0];
-  }
+  const subs = catsFor(type)[activeKat] || [];
+  const activeSub = subs.includes(prevSub) ? prevSub : (subs[0] || '');
+  fillCatSelects('m-kat', 'm-sub', type, activeKat, activeSub);
 }
 
 async function saveManual() {
@@ -1521,8 +1519,230 @@ function onThemeChanged() {
 }
 window.onThemeChanged = onThemeChanged;
 
+// ============================================
+// TAMBAH KATEGORI & SUB KATEGORI DARI APLIKASI
+// Pilihan "+ Kategori baru…" / "+ Sub kategori baru…" ada di setiap dropdown kategori.
+// Hanya menambah; mengganti nama dan menghapus tetap lewat spreadsheet karena nama
+// kategori tersimpan di transaksi lama dan aturan budget.
+// ============================================
+const NEW_OPT = '__new__';
+let catDlg = null;
+
+function catsFor(type) { return type === 'out' ? CATS_OUT : CATS_IN; }
+
+function catOptionsHtml(type, active) {
+  const keys = Object.keys(catsFor(type) || {});
+  return keys.map((c) => `<option value="${escapeHtml(c)}"${c === active ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('')
+    + (keys.length ? `<option value="${NEW_OPT}">+ Kategori baru…</option>` : '');
+}
+
+function subOptionsHtml(type, kat, active) {
+  const cats = catsFor(type) || {};
+  if (!cats[kat]) return '';
+  const subs = cats[kat];
+  const opts = subs.length
+    ? subs.map((s) => `<option value="${escapeHtml(s)}"${s === active ? ' selected' : ''}>${escapeHtml(s)}</option>`).join('')
+    : '<option value="">–</option>';
+  return opts + `<option value="${NEW_OPT}">+ Sub kategori baru…</option>`;
+}
+
+function fillCatSelects(katId, subId, type, kat, sub) {
+  const katEl = document.getElementById(katId);
+  const subEl = document.getElementById(subId);
+  if (katEl) { katEl.innerHTML = catOptionsHtml(type, kat); katEl.value = kat; katEl.dataset.prev = kat; }
+  if (subEl) {
+    subEl.innerHTML = subOptionsHtml(type, kat, sub);
+    if (sub) subEl.value = sub;
+    subEl.dataset.prev = subEl.value;
+  }
+}
+
+// Dipanggil saat dropdown Kategori berubah (form Edit, Duplikasi, hasil AI)
+function handleCatSelect(katId, subId, type) {
+  const katEl = document.getElementById(katId);
+  const subEl = document.getElementById(subId);
+  if (!katEl || !subEl) return;
+  if (katEl.value === NEW_OPT) {
+    katEl.value = katEl.dataset.prev || katEl.options[0].value;
+    openCategoryDialog({ mode: 'cat', type, onDone: (kat, sub) => fillCatSelects(katId, subId, type, kat, sub) });
+    return;
+  }
+  katEl.dataset.prev = katEl.value;
+  subEl.innerHTML = subOptionsHtml(type, katEl.value, '');
+  subEl.dataset.prev = subEl.value;
+}
+
+// Dipanggil saat dropdown Sub Kategori berubah (semua form)
+function handleSubSelect(katId, subId, type) {
+  const katEl = document.getElementById(katId);
+  const subEl = document.getElementById(subId);
+  if (!katEl || !subEl) return;
+  if (subEl.value === NEW_OPT) {
+    subEl.value = subEl.dataset.prev || subEl.options[0].value;
+    openCategoryDialog({ mode: 'sub', type, kategori: katEl.value, onDone: (kat, sub) => fillCatSelects(katId, subId, type, kat, sub) });
+    return;
+  }
+  subEl.dataset.prev = subEl.value;
+}
+
+// mode: 'cat' (kategori baru + sub pertama), 'sub' (sub baru di kategori tertentu),
+//       'any' (dari Pengaturan: pilih jenis dan kategori dulu)
+function openCategoryDialog(opts) {
+  catDlg = { mode: opts.mode, type: opts.type || 'out', kategori: opts.kategori || '', onDone: opts.onDone || null };
+  renderCategoryDialog();
+  document.getElementById('cat-overlay').classList.remove('hidden');
+  const first = document.querySelector('#cat-dialog input:not([hidden]), #cat-dialog select');
+  if (first) setTimeout(() => first.focus(), 50);
+}
+
+function closeCategoryDialog() {
+  document.getElementById('cat-overlay').classList.add('hidden');
+  catDlg = null;
+}
+
+function renderCategoryDialog() {
+  const d = catDlg;
+  const typeLabel = d.type === 'out' ? 'pengeluaran' : 'pemasukan';
+  let title, sub, body;
+
+  if (d.mode === 'cat') {
+    title = 'Kategori baru';
+    sub = `Untuk ${typeLabel}`;
+    body = `
+      <div class="modal-field"><label for="cd-kat">Nama kategori</label><input id="cd-kat" maxlength="60" autocomplete="off" /></div>
+      <div class="modal-field"><label for="cd-sub">Sub kategori pertama</label><input id="cd-sub" maxlength="60" autocomplete="off" /></div>
+      <p class="cd-help">Setiap kategori perlu minimal satu sub kategori.</p>`;
+  } else if (d.mode === 'sub') {
+    title = 'Sub kategori baru';
+    sub = `Di kategori ${escapeHtml(d.kategori)}`;
+    body = `<div class="modal-field"><label for="cd-sub">Nama sub kategori</label><input id="cd-sub" maxlength="60" autocomplete="off" /></div>`;
+  } else {
+    title = 'Tambah kategori atau sub';
+    sub = 'Ditulis ke sheet Kategori ' + (d.type === 'out' ? 'Out' : 'In');
+    const keys = Object.keys(catsFor(d.type) || {});
+    const parent = d.kategori && keys.includes(d.kategori) ? d.kategori : NEW_OPT;
+    const isNew = parent === NEW_OPT;
+    body = `
+      <div class="modal-field"><label>Jenis</label>
+        <div class="theme-switch">
+          <button type="button" class="theme-opt${d.type === 'out' ? ' active' : ''}" onclick="switchCategoryDialogType('out')">Pengeluaran</button>
+          <button type="button" class="theme-opt${d.type === 'in' ? ' active' : ''}" onclick="switchCategoryDialogType('in')">Pemasukan</button>
+        </div>
+      </div>
+      <div class="modal-field"><label for="cd-parent">Kategori</label>
+        <select id="cd-parent" onchange="catDlg.kategori = this.value === '${NEW_OPT}' ? '' : this.value; renderCategoryDialog()">
+          <option value="${NEW_OPT}"${isNew ? ' selected' : ''}>+ Kategori baru…</option>
+          ${keys.map((c) => `<option value="${escapeHtml(c)}"${c === parent ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+        </select>
+      </div>
+      ${isNew ? '<div class="modal-field"><label for="cd-kat">Nama kategori</label><input id="cd-kat" maxlength="60" autocomplete="off" /></div>' : ''}
+      <div class="modal-field"><label for="cd-sub">${isNew ? 'Sub kategori pertama' : 'Nama sub kategori'}</label><input id="cd-sub" maxlength="60" autocomplete="off" /></div>
+      ${isNew ? '<p class="cd-help">Setiap kategori perlu minimal satu sub kategori.</p>' : ''}`;
+  }
+
+  document.getElementById('cat-dialog').innerHTML = `
+    <h2 class="modal-title" style="margin-bottom:4px">${title}</h2>
+    <p class="cd-sub">${sub}</p>
+    <form id="cd-form" onsubmit="event.preventDefault(); submitCategoryDialog()">
+      ${body}
+      <p class="cd-err hidden" id="cd-err" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" class="mbtn sec" onclick="closeCategoryDialog()">Batal</button>
+        <button type="submit" class="mbtn pri" id="cd-save">Tambah</button>
+      </div>
+    </form>`;
+}
+
+function switchCategoryDialogType(type) {
+  if (!catDlg) return;
+  catDlg.type = type;
+  catDlg.kategori = '';
+  renderCategoryDialog();
+}
+
+function showCategoryDialogError(msg) {
+  const el = document.getElementById('cd-err');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+async function submitCategoryDialog() {
+  const d = catDlg;
+  if (!d) return;
+  const val = (id) => (document.getElementById(id)?.value || '').trim();
+  const parent = document.getElementById('cd-parent')?.value;
+  const isNew = d.mode === 'cat' || (d.mode === 'any' && parent === NEW_OPT);
+  const kategori = isNew ? val('cd-kat') : (d.mode === 'sub' ? d.kategori : parent);
+  const sub = val('cd-sub');
+  const cats = catsFor(d.type) || {};
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+  if (isNew && !kategori) return showCategoryDialogError('Isi nama kategori');
+  if (!sub) return showCategoryDialogError(isNew ? 'Isi sub kategori pertama' : 'Isi nama sub kategori');
+  if (isNew) {
+    const dup = Object.keys(cats).find((c) => same(c, kategori));
+    if (dup) return showCategoryDialogError(`Kategori "${dup}" sudah ada`);
+  } else {
+    if (!cats[kategori]) return showCategoryDialogError('Kategori tidak ditemukan. Muat ulang data.');
+    const dup = cats[kategori].find((s) => same(s, sub));
+    if (dup) return showCategoryDialogError(`Sub kategori "${dup}" sudah ada di ${kategori}`);
+  }
+
+  const btn = document.getElementById('cd-save');
+  if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+  try {
+    const res = await Sheets.addCategory({ type: d.type, kategori, sub, isNew });
+    const finalKat = res.kategori || kategori;
+    const finalSub = res.sub || sub;
+    addCategoryLocal(d.type, finalKat, finalSub, isNew);
+    const onDone = d.onDone;
+    closeCategoryDialog();
+    renderCategorySummary();
+    if (onDone) onDone(finalKat, finalSub);
+    showToast(res.warning || (isNew ? `Kategori ${finalKat} ditambahkan` : `Sub kategori ${finalSub} ditambahkan`));
+  } catch (e) {
+    const outdated = /Action tidak valid/i.test(e.message);
+    showCategoryDialogError(outdated ? 'Apps Script belum versi terbaru. Deploy ulang Code.gs lalu coba lagi.' : e.message);
+    if (btn) { btn.disabled = false; btn.textContent = 'Tambah'; }
+  }
+}
+
+// Perbarui daftar kategori di memori dengan urutan yang sama seperti di sheet:
+// sub baru di akhir kelompoknya, kategori baru sebelum kategori terakhir.
+function addCategoryLocal(type, kategori, sub, isNew) {
+  const cats = catsFor(type) || {};
+  let next;
+  if (isNew) {
+    const keys = Object.keys(cats);
+    next = {};
+    keys.forEach((k, i) => {
+      if (i === keys.length - 1 && keys.length > 1) next[kategori] = [sub];
+      next[k] = cats[k];
+    });
+    if (!next[kategori]) next[kategori] = [sub];
+  } else {
+    next = { ...cats, [kategori]: [...(cats[kategori] || []), sub] };
+  }
+  if (type === 'out') CATS_OUT = next; else CATS_IN = next;
+}
+
+function renderCategorySummary() {
+  const label = (cats) => {
+    const keys = Object.keys(cats || {});
+    if (!keys.length) return 'Belum dimuat';
+    const subs = keys.reduce((n, k) => n + (cats[k] || []).length, 0);
+    return `${keys.length} kategori · ${subs} sub`;
+  };
+  const outEl = document.getElementById('cat-count-out');
+  const inEl = document.getElementById('cat-count-in');
+  if (outEl) outEl.textContent = label(CATS_OUT);
+  if (inEl) inEl.textContent = label(CATS_IN);
+}
+
 // ---- SETTINGS ----
 function loadSettingsForm() {
+  renderCategorySummary();
   const themePref = localStorage.getItem('bt_theme') || 'auto';
   document.querySelectorAll('#theme-switch .theme-opt').forEach((b) => b.classList.toggle('active', b.dataset.themeOpt === themePref));
   document.getElementById('cfg-sheet-id').value  = getCfg(CFG.SHEET_ID);
