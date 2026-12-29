@@ -43,7 +43,12 @@ Aturan Dasar:
 Aturan "deskripsi" (WAJIB setia pada kata-kata user):
 1. Pakai kata-kata user dengan urutan yang sama. DILARANG menambah kata, mengganti istilah, memperpanjang singkatan, atau menebak jenis transaksi.
 2. Yang boleh dibuang hanya: nominal harga, kata waktu (tadi, barusan, kemarin, tanggal), dan clue setelah koma (lihat aturan 6). Jumlah, ukuran, dan varian barang tetap dipertahankan (contoh: "x2", "230ml", "level 3").
-3. Huruf pertama kalimat dan nama brand/tempat yang kamu kenal memakai huruf kapital.
+3. HURUF KAPITAL wajib dibenarkan di SELURUH teks, bukan hanya huruf pertama. User biasanya mengetik huruf kecil semua. Berlaku juga untuk "deskripsi_rapi" dan "deskripsi_lengkap":
+   - Huruf pertama kalimat.
+   - Nama brand, toko, warung, aplikasi, tempat, kota, dan orang di posisi mana pun (contoh: "Indomie", "Kopi Kenangan", "Malang").
+   - Brand yang resminya huruf besar dan singkatan nama ditulis kapital semua (contoh: "ABC", "KFC", "BCA", "PLN", "PDAM", "STNK").
+   - Nama bulan dan hari, termasuk singkatannya (contoh: "Des", "Desember", "Senin").
+   - Kata umum tetap huruf kecil (contoh: "ayam geprek", "makan siang", "bln"), kecuali bagian dari nama resmi.
 4. Betulkan typo HANYA jika kamu yakin itu salah ketik dari kata umum atau brand terkenal (contoh: "prtamax" -> "Pertamax"). Jika ragu apakah sebuah kata itu typo atau nama brand/warung, biarkan ejaannya PERSIS seperti yang diketik.
 5. Teks di dalam tanda kutip ganda dipertahankan PERSIS apa adanya, tanpa tanda kutipnya. Aturan ini berlaku untuk ketiga kolom deskripsi.
 6. Jika ada kata petunjuk yang dipisah koma di akhir teks (contoh: "sate ayam 25k, jajan harian"), pakai kata setelah koma HANYA untuk menentukan kategori, dan buang dari ketiga kolom deskripsi.
@@ -57,8 +62,10 @@ Aturan "deskripsi_lengkap": disusun dari "deskripsi_rapi" (BUKAN dari "deskripsi
 Contoh:
 - "indihome 350k" -> deskripsi "Indihome", deskripsi_rapi "Indihome", deskripsi_lengkap "Langganan Internet Indihome"
 - "mkn siang padang 35k" -> deskripsi "Mkn siang padang", deskripsi_rapi "Makan siang padang", deskripsi_lengkap "Makan siang padang"
-- "netflx bln des 65k" -> deskripsi "Netflix bln des", deskripsi_rapi "Netflix bulan Desember", deskripsi_lengkap "Langganan Netflix bulan Desember"
+- "netflx bln des 65k" -> deskripsi "Netflix bln Des", deskripsi_rapi "Netflix bulan Desember", deskripsi_lengkap "Langganan Netflix bulan Desember"
 - "golqi ayam geprek 18k" -> ketiganya "Golqi ayam geprek" (BUKAN "Makan siang Golqi ayam geprek")
+- "saos abc 350ml 25k" -> ketiganya "Saos ABC 350ml"
+- "bakso malang cak kar 20k" -> ketiganya "Bakso Malang Cak Kar"
 - "listrik 300rb" -> ketiganya "Listrik" (BUKAN "Token Listrik")
 - "lava cheese x2 ayam 25k" -> ketiganya "Lava cheese x2 ayam"`;
   }
@@ -147,7 +154,8 @@ Contoh:
     'tadi(?:\\s+(?:pagi|siang|sore|malam))?', 'barusan', 'hari\\s+ini', 'semalam',
     '(?:kemarin|kemaren|kmrn)(?:\\s+(?:pagi|siang|sore|malam|lusa))?',
     '\\d+\\s+hari\\s+(?:yang\\s+|yg\\s+)?lalu', 'minggu\\s+lalu',
-    '(?:tanggal|tgl)\\s+\\d{1,2}(?:\\s+(?:jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des)[a-z]*)?(?:\\s+\\d{4})?'
+    '(?:(?:tanggal|tgl)\\s+)?\\d{1,2}\\s+(?:jan|feb|mar|apr|mei|jun|jul|agu|ags|agt|sep|okt|nov|des)[a-z]*(?:\\s+\\d{4})?',
+    '(?:tanggal|tgl)\\s+\\d{1,2}(?:[/-]\\d{1,2})?', '\\d{1,2}[/-]\\d{1,2}[/-](?:\\d{4}|\\d{2})'
   ].join('|') + ')(?=$|[\\s,.;])', 'gi');
 
   // Ketikan user tanpa nominal, kata waktu, dan clue setelah koma. Ejaannya tidak disentuh.
@@ -174,7 +182,11 @@ Contoh:
   }
 
   // true jika ada kata yang diganti, ditambah, atau hilang. Huruf besar-kecil dan tanda baca diabaikan.
-  function wordsChanged(original, result) { return words(original) !== words(result); }
+  // Tanggal dan kata waktu dibuang dari kedua sisi: AI boleh membuangnya maupun mempertahankannya.
+  function wordsChanged(original, result) {
+    const strip = (x) => words(String(x || '').replace(TIME, '$1').replace(/(^|\s)\d{1,2}\/\d{1,2}(?=\s|$)/g, '$1'));
+    return strip(original) !== strip(result);
+  }
 
   // Kata yang sering ditambahkan AI padahal hanya tebakan. Saran yang memuatnya ditolak,
   // kecuali kata itu memang ada di teks user atau versi rapinya.

@@ -1367,8 +1367,12 @@ function prepareAIDescription(t, typed) {
   const clean = (v) => String(v || '').replace(/\s+/g, ' ').trim();
   const same = (a, b) => a.toLowerCase() === b.toLowerCase();
   const asli = AI.originalText(typed, t.nominal);
-  const setia = clean(t.deskripsi) || asli;
+  let setia = clean(t.deskripsi) || asli;
   const rapi = clean(t.deskripsi_rapi);
+  // Jika versi Rapi hanya berbeda huruf kapital, pakai kapitalnya ("Saos abc" → "Saos ABC").
+  // Tidak berlaku bila user memakai tanda kutip, karena isinya harus persis.
+  const caps = (x) => (x.match(/\p{Lu}/gu) || []).length;
+  if (rapi && same(rapi, setia) && caps(rapi) > caps(setia) && !/["\u201C\u201D]/.test(typed)) setia = rapi;
   const lengkap = clean(t.deskripsi_lengkap);
   t.deskripsi = setia;
   aiDesc = {
