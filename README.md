@@ -22,6 +22,7 @@ Aplikasi budget tracker pribadi berbasis web (PWA) yang terhubung ke Google Shee
 ### Input Transaksi
 - Mode AI: ketik bebas dalam bahasa Indonesia → Gemini mengklasifikasikan otomatis → preview yang bisa diedit sebelum disimpan
 - Mode Manual: form dropdown bertingkat sesuai kategori dari spreadsheet
+- Tambah kategori atau sub kategori baru langsung dari dropdown ("+ Kategori baru…" / "+ Sub kategori baru…") di form Manual, Edit, Duplikasi, dan hasil AI
 - Fallback multi-model Gemini otomatis jika satu model tidak tersedia
 
 ### Riwayat
@@ -49,6 +50,8 @@ Aplikasi budget tracker pribadi berbasis web (PWA) yang terhubung ke Google Shee
 
 ### Pengaturan
 - Semua credentials disimpan di localStorage browser — tidak pernah dikirim ke server manapun selain Google & Gemini
+- Tema Otomatis / Terang / Gelap
+- Ringkasan jumlah kategori dan sub kategori, plus tombol tambah kategori atau sub
 
 ### PWA
 - Bisa di-install ke homescreen seperti app native
@@ -62,6 +65,10 @@ Aplikasi budget tracker pribadi berbasis web (PWA) yang terhubung ke Google Shee
 budget-tracker/
 ├── index.html
 ├── vercel.json
+├── apps-script/
+│   └── Code.gs     ← backend Google Apps Script (salin ke editor Apps Script)
+├── template/
+│   └── Template Budget Tracker.xlsx   ← template spreadsheet versi file
 ├── css/
 │   └── style.css
 └── js/
@@ -89,11 +96,13 @@ Gunakan template berikut sebagai titik awal:
 
 Klik **File → Make a copy** untuk menyalin ke Google Drive kamu sendiri.
 
+Versi file-nya juga ada di [`template/Template Budget Tracker.xlsx`](template/Template%20Budget%20Tracker.xlsx). Untuk memakainya, unggah ke Google Drive lalu buka dengan Google Sheets.
+
 ---
 
 ## Format Google Sheets
 
-Spreadsheet membutuhkan tujuh sheet berikut:
+Spreadsheet membutuhkan enam sheet berikut. Nama sheet `Pemasukan` dan `Pengeluaran` bisa diganti di Pengaturan aplikasi; nama empat sheet lainnya harus persis seperti di bawah.
 
 ### Sheet: `Pemasukan`
 | A | B | C | D | E | F | G |
@@ -108,10 +117,16 @@ Spreadsheet membutuhkan tujuh sheet berikut:
 > **Urgensi:** `Kebutuhan` atau `Keinginan`  
 > **Utilitas:** `Consumptive` atau `Productive`  
 > **Format tanggal:** `9-Mei-2026` (ditulis otomatis oleh aplikasi)  
-> **Format Year Mon:** `'2026 05` (dengan apostrof di depan agar tidak dibaca sebagai tanggal)
+> **Format Year Mon:** `'2026 05` (dengan apostrof di depan agar tidak dibaca sebagai tanggal)  
+> **ID Transaksi** wajib terisi di setiap baris: edit dan hapus dari aplikasi mencari baris lewat ID ini
+
+#### Dropdown di kedua sheet transaksi
+- **Kategori (kolom D)** mengambil daftar dari kolom A sheet `Kategori In` / `Kategori Out`, rentang baris 2–1000
+- **Sub Kategori (kolom E)** menyesuaikan kategori yang dipilih: hanya sub milik kategori itu yang muncul. Penyaringan ini dijalankan oleh Apps Script, jadi baru aktif setelah [Apps Script](#setup-google-apps-script) dipasang. Sebelum itu, dropdown berisi semua sub
+- Mengganti kategori sebuah baris langsung di sheet akan mengosongkan sub yang bukan milik kategori barunya
 
 ### Sheet: `Kategori In` & `Kategori Out`
-Digunakan untuk dropdown kategori di form input. Format 2 kolom:
+Daftar kategori dan sub kategori untuk dropdown di aplikasi dan di sheet transaksi. Format 2 kolom, satu baris per sub kategori:
 
 | A | B |
 |---|---|
@@ -120,25 +135,35 @@ Digunakan untuk dropdown kategori di form input. Format 2 kolom:
 | Gaji & Penghasilan Pokok | Tunjangan Kinerja |
 | Investasi | SBN / Sukuk |
 
-Aplikasi membaca kategori ini secara otomatis saat startup — tidak perlu edit kode jika kamu menambah atau mengubah kategori.
+Aplikasi membaca daftar ini setiap kali memuat data, jadi tidak perlu mengubah kode saat kategori berubah.
+
+**Aturan kategori** (juga tercantum di kolom D sheet-nya):
+
+1. **Cara utama: tambah dari aplikasi**, lewat Pengaturan → Kategori, atau pilihan "+ Kategori baru…" / "+ Sub kategori baru…" di dropdown. Aplikasi menyisipkan barisnya di tempat yang benar dan memperbarui dropdown di sheet transaksi
+2. **Kalau menambah langsung di sheet:** satu kategori harus berurutan dalam satu kelompok. Sisipkan sub baru di mana saja di dalam kelompoknya
+3. **Kategori baru:** sisipkan sebelum kelompok terakhir (`Lain-lain` / `Lainnya`), supaya kelompok terakhir tetap paling bawah
+4. **Nama unik:** nama kategori unik per jenis, dan nama sub unik di dalam kategorinya (huruf besar-kecil dianggap sama)
+5. **Mengganti nama:** ubah juga di transaksi lama (Find & replace kolom D/E sheet transaksi) dan di sheet `BudgetRules` kolom C. Nama kategori disimpan sebagai teks di setiap transaksi, jadi tanpa langkah ini rekap dan aturan budget akan terpecah
+6. **Menghapus:** pindahkan dulu transaksinya ke sub lain. Jangan hapus sub atau kategori yang masih dipakai
+7. **Setelah menambah sub langsung di sheet**, klik menu **Budget Tracker → Segarkan dropdown sub** supaya sub barunya muncul di dropdown baris transaksi lama
+
+Named range per kategori tidak diperlukan.
 
 ### Sheet: `BudgetRules`
-Digunakan untuk menyimpan aturan anggaran. Aplikasi mengelola sheet ini secara otomatis — tidak perlu diisi manual.
+Menyimpan aturan anggaran. Aplikasi mengelola sheet ini sendiri, jadi tidak perlu diisi manual.
 
 | A | B | C | D | E | F | G |
 |---|---|---|---|---|---|---|
-| ID | Scope | Target | Type | Base | BaseTarget | Limit |
+| id | scope | target | type | base | baseTarget | limit |
 
-> Jangan hapus baris header. Aplikasi membaca data mulai dari baris kedua.
-
-### Sheet: `Reminders` *(baru)*
-Digunakan untuk menyimpan konfigurasi pengingat tagihan berkala beserta log riwayat pelunasannya. Aplikasi mengelola sheet ini secara otomatis — tidak perlu diisi manual.
+### Sheet: `Reminders`
+Menyimpan pengingat tagihan beserta riwayat pelunasannya. Aplikasi mengelola sheet ini sendiri, jadi tidak perlu diisi manual.
 
 | A | B | C | D | E | F | G | H | I | J | K | L |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| ID | Name | Nominal | Freq | Interval | Timing | Date | Kategori | Sub Kategori | Urgensi | Utilitas | Settled History |
+| id | name | nominal | freq | interval | timing | date | kategori | sub_kategori | urgensi | utilitas | settled_history |
 
-> Jangan hapus baris header. Aplikasi membaca data mulai dari baris kedua.
+> Jangan hapus baris header di kedua sheet ini. Aplikasi membaca data mulai dari baris kedua, berdasarkan urutan kolom, bukan nama header.
 
 ---
 
@@ -181,8 +206,15 @@ Yang dilakukan script ini:
 - `append` — menulis transaksi baru di baris kosong pertama
 - `update` / `delete` — mencari baris berdasarkan **ID Transaksi** (kolom A), bukan nomor baris, sehingga perangkat dengan data yang belum tersinkron tidak bisa mengenai transaksi yang salah. Nomor baris hanya dipakai untuk baris lama yang tidak punya ID
 - `upsert` / `remove` — dipakai modul Budgeting & Pengingat untuk menyimpan atau menghapus **satu baris** berdasarkan ID. Baris lain tidak disentuh, sehingga perangkat yang datanya belum termuat tidak bisa menimpa aturan atau pengingat dari perangkat lain
+- `add_category` — menambah kategori atau sub kategori dari aplikasi. Barisnya disisipkan di dalam daftar (sub di bawah sub terakhir kelompoknya, kategori baru sebelum kelompok terakhir), lalu dropdown sub di baris transaksi berkategori itu ikut diperbarui
+- Setiap kali aplikasi menulis transaksi, dropdown Sub Kategori di baris itu dilepas dulu lalu dipasang ulang sesuai kategorinya, supaya mengganti kategori dari aplikasi tidak ditolak oleh dropdown lama
 - `overwrite_all` — hanya dipertahankan untuk aplikasi versi lama
 - Setiap perintah membalas `{ ok: true }` atau `{ ok: false, error }`; aplikasi membaca balasan ini dan menampilkan pesan gagal jika penyimpanan tidak berhasil
+
+Bagian yang berjalan di spreadsheet (tidak lewat aplikasi, tidak perlu deploy ulang):
+
+- `onEdit` — saat kolom Kategori diubah langsung di sheet, dropdown Sub Kategori di baris itu disaring sesuai kategorinya
+- Menu **Budget Tracker → Segarkan dropdown sub** — menyalin ulang daftar sub terbaru ke dropdown semua baris transaksi. Isi sel tidak diubah. Menu muncul setiap spreadsheet dibuka; saat dipakai pertama kali Google akan meminta izin
 
 ### Cara Deploy
 
@@ -217,7 +249,7 @@ Di Chrome (Android) atau Safari (iOS): buka URL aplikasi → menu browser → **
 
 ## Tips
 
-- Tambah atau ubah kategori cukup dari sheet `Kategori In` / `Kategori Out` — aplikasi membacanya otomatis tanpa perlu edit kode
+- Tambah kategori atau sub kategori langsung dari aplikasi; untuk mengganti nama atau menghapus, ikuti [aturan kategori](#sheet-kategori-in--kategori-out)
 - Gunakan mode AI untuk input cepat: ketik saja "makan siang padang 35rb" dan biarkan Gemini yang mengklasifikasikan
 - Filter bulan di Dashboard dan Riwayat bisa diset ke "Semua Waktu" untuk melihat akumulasi seluruh data
 - Export CSV tersedia di halaman Riwayat untuk analisis lebih lanjut di Excel/Sheets
