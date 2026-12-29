@@ -58,14 +58,18 @@ function handleWebAppRequest(data) {
     if (data.action === "append") {
       // Cari baris kosong pertama pada kolom B (Tanggal), tulis di sana
       var firstEmptyRow = findFirstEmptyRowByColumn(sheet, 2);
+      var sumberA = sumberKategoriUntuk_(sheet, data);
+      lepasDropdownSub_(sheet, sumberA, firstEmptyRow);
       sheet.getRange(firstEmptyRow, 1, 1, data.values.length).setValues([data.values]);
-      segarkanDropdownBarisAman_(sheet, data.catSheet, [firstEmptyRow]);
+      segarkanDropdownBarisAman_(sheet, sumberA, [firstEmptyRow]);
       return jsonOut({ ok: true, row: firstEmptyRow });
 
     } else if (data.action === "update") {
       var rowU = resolveRow(sheet, data);
+      var sumberU = sumberKategoriUntuk_(sheet, data);
+      lepasDropdownSub_(sheet, sumberU, rowU);
       sheet.getRange(rowU, 1, 1, data.values.length).setValues([data.values]);
-      segarkanDropdownBarisAman_(sheet, data.catSheet, [rowU]);
+      segarkanDropdownBarisAman_(sheet, sumberU, [rowU]);
       return jsonOut({ ok: true, row: rowU });
 
     } else if (data.action === "delete") {
@@ -375,6 +379,22 @@ function segarkanDropdownBaris_(sheet, namaSumber, rows) {
     var kat = String(sheet.getRange(r, KOLOM_KATEGORI).getValue()).trim();
     sheet.getRange(r, KOLOM_SUB).setDataValidation(aturanSub_(subPer[kat]));
   });
+}
+
+// Sheet kategori untuk sheet transaksi ini. Aplikasi baru mengirim catSheet;
+// untuk aplikasi lama yang masih tersimpan di cache HP, tebak dari nama sheet.
+function sumberKategoriUntuk_(sheet, data) {
+  return data.catSheet || SUMBER_KATEGORI[sheet.getName()] || "";
+}
+
+// Lepas dulu dropdown Sub Kategori di baris yang akan ditulis. Dropdown tersaring
+// menolak nilai di luar daftarnya, jadi tanpa langkah ini mengganti kategori dari
+// aplikasi (mis. Belanja Barang → Kebutuhan Pribadi) gagal menulis sub barunya,
+// atau baris bekas transaksi yang dihapus menolak transaksi baru berkategori lain.
+// Dropdown yang benar dipasang lagi sesudah nilai tertulis.
+function lepasDropdownSub_(sheet, namaSumber, row) {
+  if (!namaSumber) return;
+  try { sheet.getRange(row, KOLOM_SUB).setDataValidation(null); } catch (err) { console.warn("Dropdown sub gagal dilepas: " + err.message); }
 }
 
 // Versi aman: kegagalan dropdown tidak boleh menggagalkan penyimpanan transaksi
