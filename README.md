@@ -68,7 +68,7 @@ budget-tracker/
 ├── apps-script/
 │   └── Code.gs     ← backend Google Apps Script (salin ke editor Apps Script)
 ├── template/
-│   └── Template Budget Tracker.xlsx   ← template spreadsheet versi file
+│   └── Template Budget Tracker.xlsx   ← template spreadsheet
 ├── css/
 │   └── style.css
 └── js/
@@ -90,13 +90,13 @@ budget-tracker/
 
 ## Template Google Sheets
 
-Gunakan template berikut sebagai titik awal:
+Template ada di repo ini: [`template/Template Budget Tracker.xlsx`](template/Template%20Budget%20Tracker.xlsx).
 
-👉 [Buka Template](https://docs.google.com/spreadsheets/d/1zzMD-OxKCT0OVzp-138lZ9ZT3uf8Ya1iYPx69wXYnGI/edit?usp=sharing)
+1. Unduh file tersebut, lalu unggah ke Google Drive kamu
+2. Buka filenya dengan Google Sheets
+3. Klik **File → Save as Google Sheets**, lalu pakai spreadsheet hasil salinannya
 
-Klik **File → Make a copy** untuk menyalin ke Google Drive kamu sendiri.
-
-Versi file-nya juga ada di [`template/Template Budget Tracker.xlsx`](template/Template%20Budget%20Tracker.xlsx). Untuk memakainya, unggah ke Google Drive lalu buka dengan Google Sheets.
+> **Langkah 3 wajib.** Selama masih berformat `.xlsx` (ada label XLSX di samping judulnya), Google Sheets API dan Apps Script tidak bisa dipakai. File `.xlsx` aslinya boleh dihapus setelah disalin.
 
 ---
 
@@ -155,6 +155,8 @@ Menyimpan aturan anggaran. Aplikasi mengelola sheet ini sendiri, jadi tidak perl
 | A | B | C | D | E | F | G |
 |---|---|---|---|---|---|---|
 | id | scope | target | type | base | baseTarget | limit |
+
+Template sudah berisi dua aturan awal: Kebutuhan maksimal 50% dan Keinginan maksimal 30% dari pemasukan. Keduanya bisa diubah atau dihapus dari halaman Budgeting di aplikasi, seperti aturan lainnya.
 
 ### Sheet: `Reminders`
 Menyimpan pengingat tagihan beserta riwayat pelunasannya. Aplikasi mengelola sheet ini sendiri, jadi tidak perlu diisi manual.
