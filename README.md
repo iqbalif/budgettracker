@@ -90,13 +90,25 @@ budget-tracker/
 
 ## Template Google Sheets
 
-Template ada di repo ini: [`template/Template Budget Tracker.xlsx`](template/Template%20Budget%20Tracker.xlsx).
+### Cara termudah: salin dari Google Sheets
+
+👉 [Buka Template](https://docs.google.com/spreadsheets/d/1zzMD-OxKCT0OVzp-138lZ9ZT3uf8Ya1iYPx69wXYnGI/edit?usp=sharing), lalu klik **File → Make a copy** untuk menyalinnya ke Google Drive kamu sendiri.
+
+### Alternatif: pakai file di repo ini
+
+Isi template yang sama tersedia di [`template/Template Budget Tracker.xlsx`](template/Template%20Budget%20Tracker.xlsx).
 
 1. Unduh file tersebut, lalu unggah ke Google Drive kamu
 2. Buka filenya dengan Google Sheets
 3. Klik **File → Save as Google Sheets**, lalu pakai spreadsheet hasil salinannya
 
-> **Langkah 3 wajib.** Selama masih berformat `.xlsx` (ada label XLSX di samping judulnya), Google Sheets API dan Apps Script tidak bisa dipakai. File `.xlsx` aslinya boleh dihapus setelah disalin.
+> **Langkah 3 wajib.** Selama masih berformat `.xlsx` (ada label XLSX di samping judulnya), Google Sheets API dan Apps Script tidak bisa dipakai.
+
+### Setelah menyalin: izinkan aplikasi membaca spreadsheet
+
+Klik **Share → General access → Anyone with the link → Viewer**. Aplikasi membaca data lewat Google API Key, yang hanya bisa membuka spreadsheet dengan akses ini.
+
+> **Perhatian:** siapa pun yang punya link spreadsheet-mu bisa melihat seluruh isinya. Jangan bagikan link atau Spreadsheet ID-nya, dan jangan pilih akses **Editor**.
 
 ---
 
