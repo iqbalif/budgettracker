@@ -551,7 +551,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'DM San
 }
 
 .ai-textarea {
-  min-height: 210px !important;
+  min-height: 240px !important; /* cukup untuk petunjuk 9 baris di layar HP */
 }
 
 /* ---- PERBAIKAN TEKS RINGKASAN MOBILE ---- */
