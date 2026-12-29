@@ -1374,7 +1374,7 @@ function prepareAIDescription(t, typed) {
   aiDesc = {
     setia,
     rapi: rapi && !same(rapi, setia) ? rapi : '',
-    lengkap: lengkap && !same(lengkap, setia) && !same(lengkap, rapi) ? lengkap : '',
+    lengkap: lengkap && !same(lengkap, setia) && !same(lengkap, rapi) && !AI.addsGuess(lengkap, asli, setia, rapi) ? lengkap : '',
     asli: asli && AI.wordsChanged(asli, setia) ? asli : ''
   };
 }

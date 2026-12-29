@@ -50,12 +50,16 @@ Aturan "deskripsi" (WAJIB setia pada kata-kata user):
 
 Aturan "deskripsi_rapi": sama dengan "deskripsi", tetapi singkatan umum diperpanjang dan ejaan dibakukan (contoh: "mkn" -> "makan"). Tetap DILARANG menambah informasi. Jika tidak ada yang perlu dirapikan, isi sama dengan "deskripsi".
 
-Aturan "deskripsi_lengkap": boleh menambah sedikit konteks supaya lebih jelas, tanpa kata kerja pengulangan seperti "Beli", "Bayar", atau "Pembayaran". Jika "deskripsi" sudah jelas, isi sama dengan "deskripsi".
+Aturan "deskripsi_lengkap": disusun dari "deskripsi_rapi" (BUKAN dari "deskripsi", jadi singkatan tidak boleh terbawa). HANYA diisi berbeda dari "deskripsi_rapi" jika teksnya cuma menyebut nama brand/layanan tanpa menjelaskan barang atau jasanya, dan kamu yakin brand itu apa. Tambahkan hanya jenis barang/jasanya (contoh: "Indihome" -> "Langganan Internet Indihome").
+- DILARANG menambah tebakan yang tidak ditulis user: waktu makan ("makan siang", "sarapan"), frekuensi ("bulanan"), cara bayar, tempat, tujuan, atau jenis tagihan ("token").
+- Jika nama makanan, minuman, barang, atau jasanya sudah disebut, isi sama dengan "deskripsi_rapi".
 
 Contoh:
 - "indihome 350k" -> deskripsi "Indihome", deskripsi_rapi "Indihome", deskripsi_lengkap "Langganan Internet Indihome"
-- "mkn siang padang 35k" -> deskripsi "Mkn siang padang", deskripsi_rapi "Makan siang padang", deskripsi_lengkap "Makan Siang Nasi Padang"
-- "golqi ayam geprek 18k" -> ketiganya "Golqi ayam geprek"
+- "mkn siang padang 35k" -> deskripsi "Mkn siang padang", deskripsi_rapi "Makan siang padang", deskripsi_lengkap "Makan siang padang"
+- "netflx bln des 65k" -> deskripsi "Netflix bln des", deskripsi_rapi "Netflix bulan Desember", deskripsi_lengkap "Langganan Netflix bulan Desember"
+- "golqi ayam geprek 18k" -> ketiganya "Golqi ayam geprek" (BUKAN "Makan siang Golqi ayam geprek")
+- "listrik 300rb" -> ketiganya "Listrik" (BUKAN "Token Listrik")
 - "lava cheese x2 ayam 25k" -> ketiganya "Lava cheese x2 ayam"`;
   }
 
@@ -172,5 +176,14 @@ Contoh:
   // true jika ada kata yang diganti, ditambah, atau hilang. Huruf besar-kecil dan tanda baca diabaikan.
   function wordsChanged(original, result) { return words(original) !== words(result); }
 
-  return { parse, originalText, wordsChanged };
+  // Kata yang sering ditambahkan AI padahal hanya tebakan. Saran yang memuatnya ditolak,
+  // kecuali kata itu memang ada di teks user atau versi rapinya.
+  const GUESS_WORDS = new Set(('makan minum sarapan jajan ngemil pagi siang sore malam ' +
+    'harian mingguan bulanan tahunan rutin token beli bayar pembelian pembayaran biaya pengeluaran').split(' '));
+  function addsGuess(suggestion, ...sources) {
+    const known = new Set(sources.flatMap((x) => words(x).split(' ')));
+    return words(suggestion).split(' ').some((w) => GUESS_WORDS.has(w) && !known.has(w));
+  }
+
+  return { parse, originalText, wordsChanged, addsGuess };
 })();
