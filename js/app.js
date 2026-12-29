@@ -1291,7 +1291,7 @@ async function parseWithAI() {
 
   try {
     pendingTrx = await AI.parse(txt);
-    showAIResult(pendingTrx, resEl);
+    showAIResult(pendingTrx, resEl, txt);
   } catch(e) {
     errEl.textContent = e.message;
     errEl.classList.remove('hidden');
@@ -1301,7 +1301,8 @@ async function parseWithAI() {
   }
 }
 
-function showAIResult(t, el) {
+function showAIResult(t, el, typed = '') {
+  prepareAIDescription(t, typed);
   const isOut = t.type === 'out';
   const cats = isOut ? CATS_OUT : CATS_IN;
   const catKeys = Object.keys(cats);
@@ -1315,12 +1316,13 @@ function showAIResult(t, el) {
     <div class="rp-head">
       <div style="flex:1">
         <div style="font-size:12px;color:var(--text-3);margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em">Deskripsi</div>
-        <input class="rp-edit-input" id="pre-desc" value="${escapeHtml(t.deskripsi || '')}" />
+        <input class="rp-edit-input" id="pre-desc" value="${escapeHtml(t.deskripsi || '')}" oninput="renderAIDescOptions()" />
       </div>
       <div style="text-align:right;flex-shrink:0">
         <div style="font-size:12px;color:var(--text-3);margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em">Nominal</div>
         <input class="rp-edit-input" id="pre-nominal" type="text" inputmode="numeric" value="${formatNominalInputValue(t.nominal)}" style="text-align:right;width:120px" />
       </div>
+      <div class="rp-desc-opts" id="pre-desc-opts"></div>
     </div>
     <div class="rp-fields">
       <div class="rp-row"><span class="rp-key">Tipe</span><span class="rp-val">${isOut?'↓ Pengeluaran':'↑ Pemasukan'}</span></div>
@@ -1352,7 +1354,51 @@ function showAIResult(t, el) {
       <button class="btn-cancel" onclick="cancelAI()">Batal</button>
     </div>`;
   attachNominalFormatter('pre-nominal');
+  renderAIDescOptions();
   el.classList.remove('hidden');
+}
+
+// ---- OPSI DESKRIPSI HASIL AI ----
+// Kolom deskripsi terisi versi setia (kata-kata user). Versi Rapi dan Lengkap ditawarkan
+// sebagai chip hanya jika isinya berbeda; baris teks asli muncul hanya jika AI mengubah kata.
+let aiDesc = null;
+
+function prepareAIDescription(t, typed) {
+  const clean = (v) => String(v || '').replace(/\s+/g, ' ').trim();
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const asli = AI.originalText(typed, t.nominal);
+  const setia = clean(t.deskripsi) || asli;
+  const rapi = clean(t.deskripsi_rapi);
+  const lengkap = clean(t.deskripsi_lengkap);
+  t.deskripsi = setia;
+  aiDesc = {
+    setia,
+    rapi: rapi && !same(rapi, setia) ? rapi : '',
+    lengkap: lengkap && !same(lengkap, setia) && !same(lengkap, rapi) ? lengkap : '',
+    asli: asli && AI.wordsChanged(asli, setia) ? asli : ''
+  };
+}
+
+function renderAIDescOptions() {
+  const box = document.getElementById('pre-desc-opts');
+  const input = document.getElementById('pre-desc');
+  if (!box || !input || !aiDesc) return;
+  const chip = (key, label) => (aiDesc[key]
+    ? `<button type="button" class="rp-chip${input.value === aiDesc[key] ? ' on' : ''}" aria-pressed="${input.value === aiDesc[key]}" onclick="pickAIDesc('${key}')"><b>${label}</b><span>${escapeHtml(aiDesc[key])}</span></button>`
+    : '');
+  const chips = chip('rapi', 'Rapi') + chip('lengkap', 'Lengkap');
+  const orig = aiDesc.asli
+    ? `<div class="rp-orig"><span>Kamu ketik: “${escapeHtml(aiDesc.asli)}”</span><button type="button" onclick="pickAIDesc('asli')">${input.value === aiDesc.asli ? 'Pakai hasil AI' : 'Pakai teks asli'}</button></div>`
+    : '';
+  box.innerHTML = (chips ? `<div class="rp-chips">${chips}</div>` : '') + orig;
+}
+
+// Ketuk sekali untuk memakai, ketuk lagi untuk kembali ke versi setia
+function pickAIDesc(key) {
+  const input = document.getElementById('pre-desc');
+  if (!input || !aiDesc) return;
+  input.value = input.value === aiDesc[key] ? aiDesc.setia : aiDesc[key];
+  renderAIDescOptions();
 }
 
 function previewUpdateSub(isOut) {

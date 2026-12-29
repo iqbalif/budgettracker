@@ -19,7 +19,9 @@ ${JSON.stringify(CATS_OUT)}
 Kembalikan HANYA JSON ini (tanpa markdown, tanpa teks lain, tanpa backtick):
 {
   "type": "in" | "out",
-  "deskripsi": "teks deskripsi hasil standarisasi profesional",
+  "deskripsi": "kata-kata user sendiri, lihat aturan deskripsi",
+  "deskripsi_rapi": "versi ejaan baku tanpa tambahan informasi",
+  "deskripsi_lengkap": "versi dengan tambahan konteks",
   "nominal": integer_rupiah,
   "tanggal": "YYYY-MM-DD",
   "kategori": "nama kategori dari daftar",
@@ -38,11 +40,23 @@ Aturan Dasar:
 - Makan pokok/harian = Kebutuhan; jajan/nongkrong/delivery = Keinginan (pertimbangkan konteks)
 - Pilih kategori & sub_kategori PERSIS dari daftar di atas
 
-Aturan Khusus Kolom "deskripsi" (SWEET SPOT TUNING):
-1. STRICT QUOTES: Jika ada teks yang sengaja diapit tanda kutip ganda oleh user (contoh: "ABC Saus 270ml x2"), pertahankan bagian di dalam kutip tersebut PERSIS apa adanya tanpa mengubah huruf atau memotongnya.
-2. TYPOS & CAPITALIZATION ENFORCEMENT: Wajib memperbaiki typo, singkatan kasual, atau bahasa slang menjadi kata baku yang rapi (contoh: "mkn siang" -> "Makan siang", "bensin prtamax" -> "Bensin Pertamax"). Selalu gunakan huruf kapital yang presisi (Sentence Case atau Title Case untuk nama brand/tempat/kegiatan). JANGAN biarkan huruf kecil semua!
-3. ANTI-FLUFF BUT SMART CONTEXT: DILARANG keras menambahkan kata kerja malas pengulangan seperti "Beli", "Bayar", "Pembelian", "Pembayaran", atau "Pengeluaran untuk". SEBAGAI GANTINYA, jika input terlalu singkat, ubah menjadi kata benda penjelas yang elegan (contoh: "indihome 350k" -> "Langganan Internet Indihome", "listrik" -> "Token Listrik", "patungan wifi" -> "Iuran Wifi Bersama", "gaji" -> "Gaji Bulanan"). Jika input bawaan user sudah panjang dan detail, pertahankan detailnya, cukup rapikan typo dan kapitalisasinya saja.
-4. PEMISAHAN CLUE: Jika ada kata petunjuk yang dipisah koma di akhir teks (contoh: "sate ayam 25k, jajan harian"), gunakan kata setelah koma ("jajan harian") HANYA untuk analisis kategori. Hapus total clue di belakang koma tersebut dari kolom deskripsi akhir.`;
+Aturan "deskripsi" (WAJIB setia pada kata-kata user):
+1. Pakai kata-kata user dengan urutan yang sama. DILARANG menambah kata, mengganti istilah, memperpanjang singkatan, atau menebak jenis transaksi.
+2. Yang boleh dibuang hanya: nominal harga, kata waktu (tadi, barusan, kemarin, tanggal), dan clue setelah koma (lihat aturan 6). Jumlah, ukuran, dan varian barang tetap dipertahankan (contoh: "x2", "230ml", "level 3").
+3. Huruf pertama kalimat dan nama brand/tempat yang kamu kenal memakai huruf kapital.
+4. Betulkan typo HANYA jika kamu yakin itu salah ketik dari kata umum atau brand terkenal (contoh: "prtamax" -> "Pertamax"). Jika ragu apakah sebuah kata itu typo atau nama brand/warung, biarkan ejaannya PERSIS seperti yang diketik.
+5. Teks di dalam tanda kutip ganda dipertahankan PERSIS apa adanya, tanpa tanda kutipnya. Aturan ini berlaku untuk ketiga kolom deskripsi.
+6. Jika ada kata petunjuk yang dipisah koma di akhir teks (contoh: "sate ayam 25k, jajan harian"), pakai kata setelah koma HANYA untuk menentukan kategori, dan buang dari ketiga kolom deskripsi.
+
+Aturan "deskripsi_rapi": sama dengan "deskripsi", tetapi singkatan umum diperpanjang dan ejaan dibakukan (contoh: "mkn" -> "makan"). Tetap DILARANG menambah informasi. Jika tidak ada yang perlu dirapikan, isi sama dengan "deskripsi".
+
+Aturan "deskripsi_lengkap": boleh menambah sedikit konteks supaya lebih jelas, tanpa kata kerja pengulangan seperti "Beli", "Bayar", atau "Pembayaran". Jika "deskripsi" sudah jelas, isi sama dengan "deskripsi".
+
+Contoh:
+- "indihome 350k" -> deskripsi "Indihome", deskripsi_rapi "Indihome", deskripsi_lengkap "Langganan Internet Indihome"
+- "mkn siang padang 35k" -> deskripsi "Mkn siang padang", deskripsi_rapi "Makan siang padang", deskripsi_lengkap "Makan Siang Nasi Padang"
+- "golqi ayam geprek 18k" -> ketiganya "Golqi ayam geprek"
+- "lava cheese x2 ayam 25k" -> ketiganya "Lava cheese x2 ayam"`;
   }
 
   async function parse(text) {
@@ -59,7 +73,7 @@ Aturan Khusus Kolom "deskripsi" (SWEET SPOT TUNING):
 
     const body = {
       contents: [{ role: 'user', parts: [{ text: systemPrompt() + '\n\nTransaksi: ' + text }] }],
-      generationConfig: { temperature: 0.1, maxOutputTokens: 400 }
+      generationConfig: { temperature: 0.1, maxOutputTokens: 600 }
     };
 
     let lastError = '';
@@ -110,5 +124,53 @@ Aturan Khusus Kolom "deskripsi" (SWEET SPOT TUNING):
     throw new Error('Semua model AI sedang tidak tersedia. Coba lagi beberapa menit.\n' + lastError);
   }
 
-  return { parse };
+  // ---- PEMBANDING TEKS ASLI ----
+  // Aplikasi mengecek sendiri apakah AI mengubah kata user, tanpa bergantung pada pengakuan AI.
+
+  // Terapkan fungsi hanya ke bagian di luar tanda kutip ganda
+  function outsideQuotes(text, fn) {
+    return text.split(/("[^"]*")/).map((part, i) => (i % 2 ? part : fn(part))).join('');
+  }
+
+  const AMOUNT = /(^|[\s,])((?:rp\.?\s*)?(\d+(?:[.,]\d+)*)\s*(ribu|rb|k|juta|jt)?)(?=$|[\s,.;])/gi;
+  function amountValue(num, unit) {
+    const u = (unit || '').toLowerCase();
+    if (!u) return Number(num.replace(/[.,]/g, ''));
+    return Math.round(Number(num.replace(',', '.')) * (u === 'juta' || u === 'jt' ? 1e6 : 1e3));
+  }
+
+  const TIME = new RegExp('(^|\\s)(?:' + [
+    'tadi(?:\\s+(?:pagi|siang|sore|malam))?', 'barusan', 'hari\\s+ini', 'semalam',
+    '(?:kemarin|kemaren|kmrn)(?:\\s+(?:pagi|siang|sore|malam|lusa))?',
+    '\\d+\\s+hari\\s+(?:yang\\s+|yg\\s+)?lalu', 'minggu\\s+lalu',
+    '(?:tanggal|tgl)\\s+\\d{1,2}(?:\\s+(?:jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des)[a-z]*)?(?:\\s+\\d{4})?'
+  ].join('|') + ')(?=$|[\\s,.;])', 'gi');
+
+  // Ketikan user tanpa nominal, kata waktu, dan clue setelah koma. Ejaannya tidak disentuh.
+  function originalText(typed, nominal) {
+    let text = String(typed || '').replace(/[\u201C\u201D]/g, '"').replace(/\s+/g, ' ').trim();
+
+    // Clue = teks setelah koma terakhir (di luar kutip), jika nominalnya sudah disebut sebelum koma itu
+    const masked = text.replace(/"[^"]*"/g, (q) => '_'.repeat(q.length));
+    const comma = masked.search(/,(?!\d)[^,]*$/);
+    if (comma > 0) {
+      const amounts = [...masked.slice(0, comma).matchAll(AMOUNT)];
+      if (amounts.some((m) => amountValue(m[3], m[4]) === Number(nominal))) text = text.slice(0, comma);
+    }
+
+    // Hanya angka yang sama dengan nominal transaksi yang dibuang ("pulsa 20k 21.500" tetap menyimpan "20k")
+    text = outsideQuotes(text, (part) => part
+      .replace(AMOUNT, (all, pre, _tok, num, unit) => (amountValue(num, unit) === Number(nominal) ? pre : all))
+      .replace(TIME, '$1'));
+    return text.replace(/"/g, '').replace(/\s+/g, ' ').replace(/\s+([,.;])/g, '$1').replace(/^[\s,.;]+|[\s,;]+$/g, '').trim();
+  }
+
+  function words(text) {
+    return (String(text || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).sort().join(' ');
+  }
+
+  // true jika ada kata yang diganti, ditambah, atau hilang. Huruf besar-kecil dan tanda baca diabaikan.
+  function wordsChanged(original, result) { return words(original) !== words(result); }
+
+  return { parse, originalText, wordsChanged };
 })();
