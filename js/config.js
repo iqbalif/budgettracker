@@ -45,16 +45,18 @@ function todayISO() {
   return `${year}-${month}-${day}`;
 }
 function monthKey(s) { return s ? s.slice(0, 7) : ''; }
-function getMonthOpts(months) {
-  // Tambahkan opsi "Semua Waktu" di baris pertama
-  let opts = '<option value="all">Semua Waktu</option>';
-  opts += months.map(m => {
+// Isi dropdown waktu. Nilai: 'all', tahun ('2026'), bulan ('2026-05'), atau 'custom' (khusus Riwayat)
+function getMonthOpts(months, withCustom = false) {
+  const opt = (value, label) => `<option value="${value}">${label}</option>`;
+  const monthLabel = (m) => {
     const [y, mo] = m.split('-');
-    // Mengubah format YYYY-MM menjadi nama bulan (e.g., Mei 2026)
-    const label = new Date(y, mo - 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
-    return `<option value="${m}">${label}</option>`;
-  }).join('');
-  return opts;
+    return new Date(y, mo - 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+  };
+  const years = [...new Set(months.map((m) => m.slice(0, 4)))].filter((y) => /^\d{4}$/.test(y));
+  return opt('all', 'Semua Waktu')
+    + (withCustom ? opt('custom', 'Pilih tanggal…') : '')
+    + `<optgroup label="Tahun">${years.map((y) => opt(y, y)).join('')}</optgroup>`
+    + `<optgroup label="Bulan">${months.map((m) => opt(m, monthLabel(m))).join('')}</optgroup>`;
 }
 // Generate ID: format CF-XXXXXXXX (sesuai contoh di spreadsheet)
 function genID() {

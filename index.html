@@ -257,6 +257,10 @@
               <option value="Productive">Productive</option>
             </select>
           </div>
+          <div id="hist-range" class="hist-range hidden">
+            <label>Dari<input type="date" id="hist-from" onchange="loadHistory()" /></label>
+            <label>Sampai<input type="date" id="hist-to" onchange="loadHistory()" /></label>
+          </div>
           <div id="hist-summary" class="hist-summary"></div>
           <div id="hist-cat-chip"></div>
           <div id="history-list" class="trx-list"></div>

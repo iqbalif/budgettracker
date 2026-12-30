@@ -40,12 +40,12 @@ function updateHistoryUI() {
 }
 
 function initApp() {
-  populateMonthFilters();
   const hasConfig = getCfg(CFG.SHEET_ID) && getCfg(CFG.GOOGLE_KEY);
 
   // Render instan dari memori lokal (Optimistic UI)
   const localTrx = JSON.parse(localStorage.getItem('trx')) || [];
   allTrx = localTrx;
+  populateMonthFilters(); // setelah data lokal dimuat, supaya semua bulan & tahun langsung tersedia
   loadDashboard();
   updateHistoryUI();
   if (typeof renderBudgetRules === 'function') renderBudgetRules();
@@ -179,14 +179,14 @@ function getMonths() {
   return [...set].sort().reverse();
 }
 function populateMonthFilters() {
-  const opts = getMonthOpts(getMonths());
+  const months = getMonths();
   const currentMonth = todayISO().slice(0, 7);
   
   ['dash-month-filter', 'hist-month-filter'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       const prevVal = el.value; // Simpan pilihan user jika ada
-      el.innerHTML = opts;
+      el.innerHTML = getMonthOpts(months, id === 'hist-month-filter');
       if (prevVal) {
         el.value = prevVal;
       } else {
@@ -197,6 +197,17 @@ function populateMonthFilters() {
 }
 function selMonth(id) {
   return document.getElementById(id)?.value || todayISO().slice(0, 7);
+}
+
+// Periode: 'all', tahun ('2026'), atau bulan ('2026-05')
+function isYearPeriod(period) { return /^\d{4}$/.test(period || ''); }
+function isMonthPeriod(period) { return /^\d{4}-\d{2}$/.test(period || ''); }
+
+function getPeriodTrx(period, type) {
+  let trx = allTrx;
+  if (isYearPeriod(period)) trx = trx.filter((t) => (t.tanggal || '').slice(0, 5) === period + '-');
+  else if (period !== 'all') trx = trx.filter((t) => monthKey(t.tanggal) === period);
+  return type ? trx.filter((t) => t.type === type) : trx;
 }
 
 function shiftMonthKey(mon, delta) {
@@ -228,7 +239,7 @@ function calcPctChange(current, previous) {
 // ---- DASHBOARD ----
 function loadDashboard() {
   const mon  = selMonth('dash-month-filter');
-  const trx  = (mon === 'all') ? allTrx : allTrx.filter(t => monthKey(t.tanggal) === mon);
+  const trx  = getPeriodTrx(mon);
   
   const ins  = trx.filter(t => t.type === 'in');
   const outs = trx.filter(t => t.type === 'out');
@@ -270,6 +281,32 @@ function loadDashboard() {
   renderUtilChart(conNeed, conWant, proNeed, proWant);
 }
 
+// Pembanding untuk tahun: tahun sebelumnya. Untuk tahun yang masih berjalan, hanya sampai
+// tanggal yang sama tahun lalu, supaya 3 bulan tidak dibandingkan dengan 12 bulan.
+function getPreviousYearTotals(year) {
+  const prevYear = String(Number(year) - 1);
+  const today = todayISO();
+  const running = year === today.slice(0, 4) && today.slice(5) !== '12-31';
+  const trx = getPeriodTrx(prevYear).filter((t) => !running || t.tanggal.slice(5) <= today.slice(5));
+  const month = Number(today.slice(5, 7));
+  const range = month === 1 ? 'Jan' : `Jan–${MONTHS_SHORT[month - 1]}`;
+  return {
+    totals: { ins: trx.filter((t) => t.type === 'in'), outs: trx.filter((t) => t.type === 'out') },
+    label: running ? `${range} ${prevYear}` : prevYear
+  };
+}
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+// Jumlah bulan untuk rata-rata: dari bulan pertama yang ada transaksinya sampai Desember,
+// atau sampai bulan ini untuk tahun berjalan.
+function countActiveMonths(year) {
+  const months = getPeriodTrx(year).map((t) => Number(t.tanggal.slice(5, 7))).filter(Boolean);
+  if (!months.length) return 0;
+  const today = todayISO();
+  const last = year === today.slice(0, 4) ? Math.max(Number(today.slice(5, 7)), ...months) : 12;
+  return last - Math.min(...months) + 1;
+}
+
 function updateHeroMoM(mon, totalIn, totalOut) {
   const inEl = document.getElementById('dash-in-mom');
   const outEl = document.getElementById('dash-out-mom');
@@ -283,8 +320,13 @@ function updateHeroMoM(mon, totalIn, totalOut) {
     return;
   }
 
-  const prevMon = shiftMonthKey(mon, -1);
-  const prevTotals = getMonthlyTotals(prevMon);
+  let prevTotals, prevLabel;
+  if (isYearPeriod(mon)) {
+    ({ totals: prevTotals, label: prevLabel } = getPreviousYearTotals(mon));
+  } else {
+    prevTotals = getMonthlyTotals(shiftMonthKey(mon, -1));
+    prevLabel = 'bulan lalu';
+  }
   const prevIn = prevTotals.ins.reduce((sum, t) => sum + t.nominal, 0);
   const prevOut = prevTotals.outs.reduce((sum, t) => sum + t.nominal, 0);
 
@@ -295,7 +337,7 @@ function updateHeroMoM(mon, totalIn, totalOut) {
     const pct = calcPctChange(totalIn, prevIn);
     inEl.style.display = 'block';
     inEl.style.color = totalIn >= prevIn ? '#7EC87E' : '#F4956A';
-    inEl.textContent = `${totalIn < prevIn ? '↓' : (totalIn > prevIn ? '↑' : '•')} ${pct}% dari bulan lalu`;
+    inEl.textContent = `${totalIn < prevIn ? '↓' : (totalIn > prevIn ? '↑' : '•')} ${pct}% dari ${prevLabel}`;
   }
 
   if (!prevOut) {
@@ -305,7 +347,7 @@ function updateHeroMoM(mon, totalIn, totalOut) {
     const pct = calcPctChange(totalOut, prevOut);
     outEl.style.display = 'block';
     outEl.style.color = totalOut <= prevOut ? '#7EC87E' : '#F4956A';
-    outEl.textContent = `${totalOut < prevOut ? '↓' : (totalOut > prevOut ? '↑' : '•')} ${pct}% dari bulan lalu`;
+    outEl.textContent = `${totalOut < prevOut ? '↓' : (totalOut > prevOut ? '↑' : '•')} ${pct}% dari ${prevLabel}`;
   }
 }
 
@@ -313,8 +355,11 @@ function updateHeroSub(mon, totalOut) {
   const el = document.getElementById('dash-hero-sub'); // Elemen Bawah
   const topDaysEl = document.getElementById('dash-hero-days'); // Elemen Atas
   const titleEl = document.getElementById('dash-hero-title');
-  // Label kartu: "Bulan ini · hari X dari Y" untuk bulan berjalan, "Ringkasan" untuk bulan lain
-  if (titleEl) titleEl.textContent = (mon && mon !== 'all' && mon === todayISO().slice(0, 7)) ? 'Bulan ini' : 'Ringkasan';
+  // Label kartu: "Bulan ini · hari X dari Y" atau "Tahun ini" untuk periode berjalan, "Ringkasan" untuk lainnya
+  if (titleEl) {
+    titleEl.textContent = mon === todayISO().slice(0, 7) ? 'Bulan ini'
+      : mon === todayISO().slice(0, 4) ? 'Tahun ini' : 'Ringkasan';
+  }
   
   if (!el) return;
 
@@ -323,6 +368,15 @@ function updateHeroSub(mon, totalOut) {
     el.style.display = 'none';
     el.innerHTML = '';
     if(topDaysEl) topDaysEl.innerHTML = '';
+    return;
+  }
+
+  // Tahun: rata-rata per bulan
+  if (isYearPeriod(mon)) {
+    const months = countActiveMonths(mon);
+    el.style.display = months ? 'block' : 'none';
+    el.textContent = months ? `Rata-rata pengeluaran bulanan: ${fmtRp(totalOut / months)}` : '';
+    if (topDaysEl) topDaysEl.textContent = '';
     return;
   }
 
@@ -361,7 +415,7 @@ function renderTop3Transactions(outs) {
 
   const top3 = [...outs].sort((a, b) => b.nominal - a.nominal).slice(0, 3);
   if (!top3.length) {
-    el.innerHTML = '<p class="empty-state" style="font-size:13px;padding:12px 0;">Belum ada transaksi besar bulan ini</p>';
+    el.innerHTML = '<p class="empty-state" style="font-size:13px;padding:12px 0;">Belum ada transaksi besar di periode ini</p>';
     return;
   }
 
@@ -376,7 +430,7 @@ function renderTop3Transactions(outs) {
 function renderDashboardAnomaly(mon) {
   const el = document.getElementById('dash-anomaly');
   if (!el) return;
-  if (mon === 'all') {
+  if (!isMonthPeriod(mon)) { // perbandingan ini khusus antarbulan
     el.innerHTML = '';
     return;
   }
@@ -505,7 +559,7 @@ function renderUtilChart(conNeed, conWant, proNeed, proWant) {
   const chEl = document.getElementById('util-chart');
 
   if (!hasCon && !hasPro) {
-    chEl.innerHTML = '<p class="empty-state" style="padding:12px 0;font-size:13px;">Belum ada pengeluaran bulan ini</p>';
+    chEl.innerHTML = '<p class="empty-state" style="padding:12px 0;font-size:13px;">Belum ada pengeluaran di periode ini</p>';
     return;
   }
 
@@ -614,7 +668,7 @@ function renderInRekap(ins) {
   const el = document.getElementById('dash-in-rekap');
   if (!el) return;
   if (!ins.length) {
-    el.innerHTML = '<p class="empty-state" style="font-size:13px;padding:16px;">Belum ada pemasukan bulan ini</p>';
+    el.innerHTML = '<p class="empty-state" style="font-size:13px;padding:16px;">Belum ada pemasukan di periode ini</p>';
     return;
   }
   renderRekap(el, ins, 'in', inCatView, inShowSubs, 0);
@@ -625,7 +679,7 @@ function renderOutRekap(outs) {
   const btnShow = document.getElementById('btn-show-all-out');
   if (!el) return;
   if (!outs.length) {
-    el.innerHTML = '<p class="empty-state" style="font-size:13px;padding:16px;">Belum ada pengeluaran bulan ini</p>';
+    el.innerHTML = '<p class="empty-state" style="font-size:13px;padding:16px;">Belum ada pengeluaran di periode ini</p>';
     if (btnShow) btnShow.style.display = 'none';
     return;
   }
@@ -646,7 +700,8 @@ let dailyChartData = null;
 function renderDailyChart(mon, outs) {
   const el = document.getElementById('dash-daily');
   if (!el) return;
-  if (!mon || mon === 'all' || !outs.length) { el.innerHTML = ''; dailyChartData = null; return; }
+  if (isYearPeriod(mon) && outs.length) { renderMonthlyChart(el, mon, outs); return; }
+  if (!isMonthPeriod(mon) || !outs.length) { el.innerHTML = ''; dailyChartData = null; return; }
 
   const [y, m] = mon.split('-').map(Number);
   const days = new Date(y, m, 0).getDate();
@@ -689,6 +744,46 @@ function showDailyInfo(day) {
   info.innerHTML = `<span>${getIndonesianDayName(iso)}, ${fmtDate(iso)}${iso === todayISO() ? ' · hari ini' : ''}</span><b>${val ? fmtRp(val) : 'Tidak ada pengeluaran'}</b>`;
 }
 
+// Pengganti grafik harian saat satu tahun dipilih: 12 batang, satu per bulan
+function renderMonthlyChart(el, year, outs) {
+  const totals = Array(12).fill(0);
+  outs.forEach((t) => {
+    const m = Number(t.tanggal.slice(5, 7));
+    if (m >= 1 && m <= 12) totals[m - 1] += t.nominal;
+  });
+  const max = Math.max(...totals, 1);
+  const today = todayISO();
+  const isCurrent = year === today.slice(0, 4);
+  const thisMonth = isCurrent ? Number(today.slice(5, 7)) : 0;
+  dailyChartData = { year, totals };
+
+  const bars = totals.map((v, i) => {
+    const m = i + 1;
+    const cls = ['dc-bar', m === thisMonth ? 'today' : '', isCurrent && m > thisMonth && !v ? 'future' : '', v ? '' : 'zero'].filter(Boolean).join(' ');
+    const h = v ? Math.max(v / max * 100, 5) : 0;
+    return `<button type="button" class="${cls}" data-day="${m}" onclick="showMonthlyInfo(${m})" aria-label="${MONTHS_SHORT[i]} ${year}: ${fmtRp(v)}"><i style="height:${h.toFixed(1)}%"></i></button>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="section-row" style="margin-top:32px;"><span class="section-label">Pengeluaran Bulanan</span></div>
+    <div class="dc-card">
+      <div class="dc-info" id="dc-info"></div>
+      <div class="dc-bars months">${bars}</div>
+      <div class="dc-axis months" aria-hidden="true">${MONTHS_SHORT.map((m) => `<span>${m[0]}</span>`).join('')}</div>
+    </div>`;
+  showMonthlyInfo(thisMonth || totals.indexOf(Math.max(...totals)) + 1);
+}
+
+function showMonthlyInfo(month) {
+  const info = document.getElementById('dc-info');
+  if (!info || !dailyChartData || !dailyChartData.year) return;
+  const val = dailyChartData.totals[month - 1] || 0;
+  const name = new Date(Number(dailyChartData.year), month - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+  const isNow = todayISO().slice(0, 7) === `${dailyChartData.year}-${String(month).padStart(2, '0')}`;
+  document.querySelectorAll('#dash-daily .dc-bar').forEach((b) => b.classList.toggle('sel', Number(b.dataset.day) === month));
+  info.innerHTML = `<span>${name}${isNow ? ' · bulan ini' : ''}</span><b>${val ? fmtRp(val) : 'Tidak ada pengeluaran'}</b>`;
+}
+
 function switchInView(view) {
   inCatView = view;
   document.getElementById('in-csw-cat').classList.toggle('active', view === 'cat');
@@ -698,7 +793,7 @@ function switchInView(view) {
   if (toggleRincian) toggleRincian.style.display = (view === 'sub') ? 'none' : 'inline-flex';
 
   const mon = selMonth('dash-month-filter');
-  const ins = (mon === 'all') ? allTrx.filter(t=>t.type==='in') : allTrx.filter(t=>monthKey(t.tanggal)===mon&&t.type==='in');
+  const ins = getPeriodTrx(mon, 'in');
   renderInRekap(ins);
 }
 
@@ -707,7 +802,7 @@ function toggleInSubs() {
   document.getElementById('in-csw-hide').classList.toggle('active', !inShowSubs);
   document.getElementById('in-csw-show').classList.toggle('active', inShowSubs);
   const mon = selMonth('dash-month-filter');
-  const ins = (mon === 'all') ? allTrx.filter(t=>t.type==='in') : allTrx.filter(t=>monthKey(t.tanggal)===mon&&t.type==='in');
+  const ins = getPeriodTrx(mon, 'in');
   renderInRekap(ins);
 }
 
@@ -720,7 +815,7 @@ function switchOutView(view) {
   if (toggleRincian) toggleRincian.style.display = (view === 'sub') ? 'none' : 'inline-flex';
 
   const mon = selMonth('dash-month-filter');
-  const outs = (mon === 'all') ? allTrx.filter(t=>t.type==='out') : allTrx.filter(t=>monthKey(t.tanggal)===mon&&t.type==='out');
+  const outs = getPeriodTrx(mon, 'out');
   renderOutRekap(outs);
 }
 
@@ -729,14 +824,14 @@ function toggleOutSubs() {
   document.getElementById('out-csw-hide').classList.toggle('active', !outShowSubs);
   document.getElementById('out-csw-show').classList.toggle('active', outShowSubs);
   const mon = selMonth('dash-month-filter');
-  const outs = (mon === 'all') ? allTrx.filter(t=>t.type==='out') : allTrx.filter(t=>monthKey(t.tanggal)===mon&&t.type==='out');
+  const outs = getPeriodTrx(mon, 'out');
   renderOutRekap(outs);
 }
 
 function toggleShowAllOut() {
   showAllOut = !showAllOut;
   const mon = selMonth('dash-month-filter');
-  const outs = (mon === 'all') ? allTrx.filter(t=>t.type==='out') : allTrx.filter(t=>monthKey(t.tanggal)===mon&&t.type==='out');
+  const outs = getPeriodTrx(mon, 'out');
   renderOutRekap(outs);
 }
 
@@ -747,14 +842,14 @@ function switchCatView(view) {
   document.getElementById('csw-sub').classList.toggle('active', view === 'sub');
   
   const mon  = selMonth('dash-month-filter');
-  const outs = (mon === 'all') ? allTrx.filter(t=>t.type==='out') : allTrx.filter(t => monthKey(t.tanggal) === mon && t.type === 'out');
+  const outs = getPeriodTrx(mon, 'out');
   renderTopBars(outs);
 }
 
 function toggleExpandAll() {
   isAllExpanded = !isAllExpanded;
   const mon  = selMonth('dash-month-filter');
-  const outs = (mon === 'all') ? allTrx.filter(t=>t.type==='out') : allTrx.filter(t => monthKey(t.tanggal) === mon && t.type === 'out');
+  const outs = getPeriodTrx(mon, 'out');
   
   const map = {};
   outs.forEach(t => { if (t.sub_kategori) map[t.kategori] = true; });
@@ -766,14 +861,14 @@ function toggleExpandAll() {
 function toggleCat(kat) {
   expandedCats[kat] = !expandedCats[kat];
   const mon  = selMonth('dash-month-filter');
-  const outs = (mon === 'all') ? allTrx.filter(t=>t.type==='out') : allTrx.filter(t => monthKey(t.tanggal) === mon && t.type === 'out');
+  const outs = getPeriodTrx(mon, 'out');
   renderTopBars(outs);
 }
 
 function toggleShowAllCat() {
   showAllCat = !showAllCat;
   const mon  = selMonth('dash-month-filter');
-  const outs = (mon === 'all') ? allTrx.filter(t=>t.type==='out') : allTrx.filter(t => monthKey(t.tanggal) === mon && t.type === 'out');
+  const outs = getPeriodTrx(mon, 'out');
   renderTopBars(outs);
 }
 
@@ -826,7 +921,7 @@ function renderTopBars(outs) {
   const btnExpandAll = document.getElementById('btn-expand-all');
 
   if (!sorted.length) {
-    barsEl.innerHTML = '<p class="empty-state" style="padding:12px 0;font-size:13px;">Belum ada pengeluaran bulan ini</p>';
+    barsEl.innerHTML = '<p class="empty-state" style="padding:12px 0;font-size:13px;">Belum ada pengeluaran di periode ini</p>';
     if(btnShow) btnShow.style.display = 'none';
     if(btnExpandAll) btnExpandAll.style.display = 'none';
     return;
@@ -898,6 +993,50 @@ function renderTopBars(outs) {
   }
 }
 
+// ---- RENTANG TANGGAL RIWAYAT ----
+let lastHistPeriod = '';
+
+// Tanggal Dari dan Sampai ikut dihitung. Kolom kosong berarti tanpa batas di sisi itu,
+// dan urutan yang terbalik tetap dibaca benar.
+function getHistRange() {
+  const read = (id) => {
+    const v = document.getElementById(id)?.value || '';
+    return v >= '1900' ? v : ''; // abaikan tahun yang belum selesai diketik
+  };
+  const from = read('hist-from');
+  const to = read('hist-to');
+  return from && to && from > to ? { from: to, to: from } : { from, to };
+}
+
+function getRangeTrx() {
+  const { from, to } = getHistRange();
+  return allTrx.filter((t) => t.tanggal && (!from || t.tanggal >= from) && (!to || t.tanggal <= to));
+}
+
+// Tampilkan kolom tanggal hanya saat "Pilih tanggal…" dipakai. Isian awalnya mengikuti periode sebelumnya.
+function syncHistRange() {
+  const period = selMonth('hist-month-filter');
+  const box = document.getElementById('hist-range');
+  const from = document.getElementById('hist-from');
+  const to = document.getElementById('hist-to');
+  if (!box || !from || !to) return;
+  if (period === 'custom' && lastHistPeriod !== 'custom' && !from.value && !to.value) {
+    const today = todayISO();
+    const base = isYearPeriod(lastHistPeriod) || isMonthPeriod(lastHistPeriod) ? lastHistPeriod : today.slice(0, 7);
+    if (isYearPeriod(base)) {
+      from.value = `${base}-01-01`;
+      to.value = `${base}-12-31`;
+    } else {
+      const [y, m] = base.split('-').map(Number);
+      from.value = `${base}-01`;
+      to.value = `${base}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+    }
+    if (to.value > today && from.value <= today) to.value = today;
+  }
+  lastHistPeriod = period;
+  box.classList.toggle('hidden', period !== 'custom');
+}
+
 function getFilteredHistoryTrx() {
   const mon    = selMonth('hist-month-filter');
   const type   = document.getElementById('hist-type-filter')?.value || '';
@@ -905,7 +1044,7 @@ function getFilteredHistoryTrx() {
   const util   = document.getElementById('hist-util-filter')?.value || ''; // Tambahan baru
   const search = (document.getElementById('hist-search')?.value || '').toLowerCase().trim();
 
-  let trx = (mon === 'all') ? allTrx : allTrx.filter(t => monthKey(t.tanggal) === mon);
+  let trx = mon === 'custom' ? getRangeTrx() : getPeriodTrx(mon);
   if (type)   trx = trx.filter(t => t.type === type);
   if (urg)    trx = trx.filter(t => t.urgensi === urg);
   if (util)   trx = trx.filter(t => t.utilitas === util); // Tambahan baru
@@ -937,6 +1076,7 @@ function jumpToMatrixHistory(urgensi, utilitas) {
 
 // ---- HISTORY ----
 function loadHistory() {
+  syncHistRange();
   const trx = getFilteredHistoryTrx();
 
   // --- LOGIKA BARU: STATEFUL COLORING ---
@@ -1032,7 +1172,8 @@ function exportCSV() {
   const a = document.createElement('a');
   const mon = selMonth('hist-month-filter');
   a.href = url;
-  a.download = `budget-${mon === 'all' ? 'all' : mon}.csv`;
+  const { from, to } = getHistRange();
+  a.download = `budget-${mon === 'custom' ? `${from || 'awal'}_${to || 'akhir'}` : mon}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -2234,7 +2375,7 @@ function renderBudgetRules() {
   // Ambil data transaksi bulan berjalan untuk kalkulasi real-time progress
   const monthEl = document.getElementById('dash-month-filter');
   const mon = monthEl ? monthEl.value : '';
-  const currentMon = mon === 'all' || !mon ? todayISO().slice(0, 7) : mon;
+  const currentMon = isMonthPeriod(mon) ? mon : todayISO().slice(0, 7); // aturan budget dihitung per bulan
   const monthTrx = allTrx.filter(t => monthKey(t.tanggal) === currentMon);
 
   const totalIn = monthTrx.filter(t => t.type === 'in').reduce((s, t) => s + t.nominal, 0);
@@ -2388,15 +2529,15 @@ function checkBudgetAlerts() {
   const monthEl = document.getElementById('dash-month-filter');
   const mon = monthEl ? monthEl.value : '';
   const rawTrx = typeof allTrx !== 'undefined' ? allTrx : [];
-  const currentMon = mon === 'all' || !mon ? todayISO().slice(0, 7) : mon;
-  const monthTrx = mon === 'all' ? rawTrx : rawTrx.filter(t => monthKey(t.tanggal) === currentMon);
+  const currentMon = isMonthPeriod(mon) ? mon : todayISO().slice(0, 7); // aturan budget dihitung per bulan
+  const monthTrx = rawTrx.filter(t => monthKey(t.tanggal) === currentMon);
 
   const totalIn = monthTrx.filter(t => t.type === 'in').reduce((s, t) => s + t.nominal, 0);
   const totalOut = monthTrx.filter(t => t.type === 'out').reduce((s, t) => s + t.nominal, 0);
 
   let alertsHtml = '';
 
-  if (mon !== 'all' && rules.length > 0) {
+  if (isMonthPeriod(mon) && rules.length > 0) {
     rules.forEach(r => {
       let usage = 0;
       
