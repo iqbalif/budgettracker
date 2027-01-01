@@ -15,7 +15,7 @@ const Sheets = (() => {
 
   async function gGet(range) {
     const url = `${baseUrl()}/values/${encodeURIComponent(range)}?valueRenderOption=UNFORMATTED_VALUE&key=${apiKey()}`;
-    const r = await fetch(url);
+    const r = await fetch(url, { cache: 'no-store' });
     if (!r.ok) throw new Error('Gagal baca data Google Sheets.');
     return (await r.json()).values || [];
   }
@@ -23,27 +23,82 @@ const Sheets = (() => {
   // Kirim perintah tulis ke Apps Script dan BACA jawabannya.
   // Content-Type text/plain = "simple request" (tanpa preflight CORS), sehingga
   // respons JSON { ok, error } dari Apps Script bisa dibaca dan kegagalan tidak lagi diam-diam.
-  async function scriptPost(payload) {
+  //
+  // Dua jenis kegagalan dibedakan:
+  // - Ditolak: Apps Script menjawab { ok: false }. Pasti tidak tersimpan.
+  // - Tidak pasti (err.ambiguous): jawabannya hilang atau tidak terbaca. Perintahnya bisa saja
+  //   sudah dijalankan, jadi hasilnya harus dicek dulu ke sheet sebelum dianggap gagal.
+  const POST_TIMEOUT_MS = 45000;
+
+  async function sendOnce(payload) {
     const url = scriptUrl();
     if (!url) throw new Error('Apps Script URL belum diisi di Pengaturan.');
+    if (navigator.onLine === false) throw new Error('Tidak ada koneksi internet. Belum ada yang dikirim.');
 
-    let r;
+    const ambiguous = (msg) => Object.assign(new Error(msg), { ambiguous: true });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), POST_TIMEOUT_MS);
+    let text;
     try {
-      r = await fetch(url, {
+      const r = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: ctrl.signal
       });
+      text = await r.text();
     } catch (e) {
-      throw new Error('Tidak bisa menghubungi Apps Script. Cek koneksi internet.');
+      throw ambiguous('Tidak ada jawaban dari Apps Script.');
+    } finally {
+      clearTimeout(timer);
     }
 
     let data;
-    try { data = JSON.parse(await r.text()); }
-    catch (e) { throw new Error('Respons Apps Script tidak dikenali. Cek URL & deployment Apps Script.'); }
+    try { data = JSON.parse(text); }
+    catch (e) { throw ambiguous('Jawaban Apps Script tidak terbaca. Cek URL & deployment Apps Script.'); }
 
     if (!data || !data.ok) throw new Error((data && data.error) || 'Apps Script menolak permintaan.');
     return data;
+  }
+
+  async function scriptPost(payload) {
+    try {
+      return await sendOnce(payload);
+    } catch (e) {
+      // upsert & remove aman diulang: hasilnya sama walau dijalankan dua kali
+      if (e.ambiguous && (payload.action === 'upsert' || payload.action === 'remove')) return sendOnce(payload);
+      throw e;
+    }
+  }
+
+  // Jalankan perintah; jika jawabannya tidak pasti, cek sheet beberapa kali lewat check().
+  // check() mengembalikan true bila perubahan sudah terlihat di sheet.
+  async function postConfirmed(payload, check) {
+    try {
+      return await scriptPost(payload);
+    } catch (e) {
+      if (!e.ambiguous || !check) throw e;
+      let readable = false;
+      for (const wait of [0, 1500, 3000, 5000]) {
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+        try {
+          if (await check()) return { ok: true, confirmed: true };
+          readable = true;
+        } catch (_) { /* sheet belum bisa dibaca, coba lagi */ }
+      }
+      throw Object.assign(new Error(readable
+        ? `${e.message} Perubahannya tidak ditemukan di sheet.`
+        : 'Koneksi terputus, hasilnya belum bisa dipastikan. Muat ulang data dulu sebelum mencoba lagi.'), { unconfirmed: true });
+    }
+  }
+
+  async function readRowById(type, id) {
+    const isOut = type === 'out';
+    const sheet = isOut ? getCfg(CFG.SHEET_OUT, DEF_SHEET_OUT) : getCfg(CFG.SHEET_IN, DEF_SHEET_IN);
+    const rows = await gGet(`${sheet}!A2:${isOut ? 'I' : 'G'}`);
+    const i = rows.findIndex((r) => String(r[0] ?? '').trim() === String(id).trim());
+    if (i === -1) return null;
+    return (isOut ? parsePengeluaran : parsePemasukan)(rows[i], i + 2) || {};
   }
 
   // ---- TANGGAL KEBAL ERROR ----
@@ -126,9 +181,14 @@ const Sheets = (() => {
     return [...ins, ...outs].sort((a, b) => b.tanggal.localeCompare(a.tanggal));
   }
 
+  const unconfirmedAdds = new Map();
+
   async function addTransaction(trx) {
     // Transaksi baru dapat ID baru; ID lama hanya dipakai saat mengembalikan transaksi yang dihapus (Urungkan)
-    const id = trx.id_transaksi || ((typeof genID === 'function') ? genID() : "TRX-" + new Date().getTime().toString().slice(-6));
+    // Jika percobaan sebelumnya dengan isi yang sama belum pasti hasilnya, pakai lagi ID-nya supaya tidak dobel.
+    const key = JSON.stringify([trx.type, trx.tanggal, trx.kategori, trx.sub_kategori, trx.deskripsi, trx.nominal]);
+    const pendingId = unconfirmedAdds.get(key);
+    const id = trx.id_transaksi || pendingId || ((typeof genID === 'function') ? genID() : "TRX-" + new Date().getTime().toString().slice(-6));
     const tglFmt = formatTanggalIndonesia(trx.tanggal);
     const ym = makeYearMon(trx.tanggal);
     const isOut = trx.type === 'out';
@@ -136,7 +196,16 @@ const Sheets = (() => {
     const values = isOut
       ? [id, tglFmt, ym, trx.kategori, trx.sub_kategori, trx.deskripsi, trx.nominal, trx.urgensi || '', trx.utilitas || '']
       : [id, tglFmt, ym, trx.kategori, trx.sub_kategori, trx.deskripsi, trx.nominal];
-    await scriptPost({ action: 'append', sheet, catSheet: catSheetFor(trx.type), values }); return id;
+    const exists = async () => !!(await readRowById(trx.type, id));
+    if (pendingId && await exists()) { unconfirmedAdds.delete(key); return id; }
+    try {
+      await postConfirmed({ action: 'append', sheet, catSheet: catSheetFor(trx.type), values }, exists);
+      unconfirmedAdds.delete(key);
+      return id;
+    } catch (e) {
+      if (e.unconfirmed) unconfirmedAdds.set(key, id);
+      throw e;
+    }
   }
 
   async function updateTransaction(trx) {
@@ -147,12 +216,25 @@ const Sheets = (() => {
     const values = isOut
       ? [trx.id_transaksi, tglFmt, ym, trx.kategori, trx.sub_kategori, trx.deskripsi, trx.nominal, trx.urgensi || '', trx.utilitas || '']
       : [trx.id_transaksi, tglFmt, ym, trx.kategori, trx.sub_kategori, trx.deskripsi, trx.nominal];
-    await scriptPost({ action: 'update', sheet, catSheet: catSheetFor(trx.type), row: trx._row, id: trx.id_transaksi || '', values });
+    const fields = ['tanggal', 'kategori', 'sub_kategori', 'deskripsi', 'nominal', ...(isOut ? ['urgensi', 'utilitas'] : [])];
+    const applied = async () => {
+      const row = await readRowById(trx.type, trx.id_transaksi);
+      return !!row && fields.every((f) => String(row[f] ?? '').trim() === String(trx[f] ?? '').trim());
+    };
+    await postConfirmed({ action: 'update', sheet, catSheet: catSheetFor(trx.type), row: trx._row, id: trx.id_transaksi || '', values }, trx.id_transaksi ? applied : null);
   }
 
   async function deleteTransaction(trx) {
     const sheet = trx.type === 'in' ? getCfg(CFG.SHEET_IN, DEF_SHEET_IN) : getCfg(CFG.SHEET_OUT, DEF_SHEET_OUT);
-    await scriptPost({ action: 'delete', sheet, row: trx._row, id: trx.id_transaksi || '' });
+    const id = trx.id_transaksi || '';
+    const gone = async () => !(await readRowById(trx.type, id));
+    try {
+      return await postConfirmed({ action: 'delete', sheet, row: trx._row, id }, id ? gone : null);
+    } catch (e) {
+      // Barisnya memang sudah tidak ada: tujuannya tercapai, bukan kegagalan
+      if (id && /tidak ditemukan/i.test(e.message) && !e.unconfirmed) return { ok: true, already: true };
+      throw e;
+    }
   }
 
   // ---- FUNGSI TARIK KATEGORI OTOMATIS ----
@@ -163,7 +245,8 @@ const Sheets = (() => {
   // Apps Script menyisipkan barisnya di dalam daftar agar dropdown di spreadsheet ikut melebar.
   async function addCategory({ type, kategori, sub, isNew }) {
     const trxSheet = type === 'out' ? getCfg(CFG.SHEET_OUT, DEF_SHEET_OUT) : getCfg(CFG.SHEET_IN, DEF_SHEET_IN);
-    return scriptPost({ action: 'add_category', sheet: catSheetFor(type), trxSheet, kategori, sub, isNew: !!isNew });
+    const added = async () => ((await fetchCategories())[type][kategori] || []).includes(sub);
+    return postConfirmed({ action: 'add_category', sheet: catSheetFor(type), trxSheet, kategori, sub, isNew: !!isNew }, added);
   }
 
   async function fetchCategories() {

@@ -1342,7 +1342,7 @@ async function doEdit(json) {
     showToast('Transaksi diperbarui', { undo: () => Sheets.updateTransaction(orig) });
     await refreshData();
   } catch(e) { 
-    showToast('Gagal update: ' + e.message); 
+    await showSaveError('Gagal update', e);
     if (btn) { btn.disabled = false; btn.textContent = btnText; }
   }
 }
@@ -1376,7 +1376,7 @@ async function doDuplicate(json, btnEl) {
     showToast(btnEl ? 'Tersimpan sebagai transaksi baru' : 'Transaksi diduplikasi', { undo: undoAdd(newId, duplicated.type) });
     await refreshData();
   } catch (e) {
-    showToast('Gagal duplikasi: ' + e.message);
+    await showSaveError('Gagal duplikasi', e);
     if (btn) { btn.disabled = false; btn.textContent = btnText; }
   }
 }
@@ -1397,11 +1397,17 @@ async function doDelete(json) {
   const t = JSON.parse(json);
   closeModal();
   try {
-    await Sheets.deleteTransaction(t);
+    showToast('Menghapus...');
+    const res = await Sheets.deleteTransaction(t);
+    if (res && res.already) {
+      showToast('Transaksi sudah terhapus sebelumnya');
+      await refreshData();
+      return;
+    }
     // Urungkan: tambahkan kembali dengan ID yang sama (barisnya bisa pindah ke baris kosong lain)
     showToast('Transaksi dihapus', { undo: () => Sheets.addTransaction(t) });
     await refreshData();
-  } catch(e) { showToast('Gagal hapus: ' + e.message); }
+  } catch(e) { await showSaveError('Gagal hapus', e); }
 }
 
 // ---- INPUT TABS ----
@@ -1578,7 +1584,7 @@ async function saveAI() {
     showToast('Transaksi tersimpan', { undo: undoAdd(newId, finalTrx.type) });
     await refreshData();
   } catch(e) { 
-    showToast('Gagal simpan: ' + e.message); 
+    await showSaveError('Gagal simpan', e);
     // Kembalikan tombol jika gagal
     if (btn) { btn.disabled = false; btn.textContent = 'Simpan'; }
   }
@@ -1688,7 +1694,7 @@ async function saveManual() {
     document.getElementById('m-tgl').value    = todayISO();
     await refreshData();
   } catch(e) { 
-    showToast('Gagal: ' + e.message); 
+    await showSaveError('Gagal simpan', e, false); // tanpa muat ulang, supaya isian form tidak hilang
   } finally {
     // Indikator Loading Mati
     if (btn) { btn.disabled = false; btn.textContent = 'Simpan Transaksi'; }
@@ -2000,7 +2006,14 @@ function showToast(msg, opts = {}) {
   el.classList.toggle('has-action', !!_undoFn);
   el.classList.remove('hidden');
   clearTimeout(_tt);
-  _tt = setTimeout(() => { el.classList.add('hidden'); _undoFn = null; }, _undoFn ? UNDO_MS : 2800);
+  _tt = setTimeout(() => { el.classList.add('hidden'); _undoFn = null; }, opts.ms || (_undoFn ? UNDO_MS : 2800));
+}
+
+// Pesan gagal tampil lebih lama supaya sempat dibaca. Daftar dimuat ulang dulu, jadi yang terlihat
+// di layar selalu sama dengan isi sheet walau penyimpanannya bermasalah.
+async function showSaveError(prefix, e, reload = true) {
+  if (reload && e.unconfirmed) await refreshData();
+  showToast(`${prefix}: ${e.message}`, { ms: 7000 });
 }
 
 async function runUndo() {
@@ -2013,7 +2026,7 @@ async function runUndo() {
     showToast('Perubahan diurungkan');
     await refreshData();
   } catch (e) {
-    showToast('Gagal mengurungkan: ' + e.message);
+    await showSaveError('Gagal mengurungkan', e);
   }
 }
 
